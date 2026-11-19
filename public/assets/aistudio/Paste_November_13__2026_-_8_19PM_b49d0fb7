@@ -1,0 +1,993 @@
+# CHRONOS — Major Update 08
+# Background Intelligence, Telegram Recovery & Wake Engine
+
+## Master Implementation Prompt — Google AI Studio
+
+You are working on CHRONOS, an existing native Android AI assistant.
+
+This update focuses on making CHRONOS reliably available in the background, adding hands-free voice activation, repairing Telegram integration and improving background message monitoring.
+
+The primary objective is:
+
+**CHRONOS should remain available without requiring the main application screen to stay open, while using the least possible battery and respecting Android's restrictions.**
+
+Target device: **CMF Phone 1 — Android 16 — Nothing OS.**
+
+Wake phrase: **CHRONOS**
+
+Fallback when hardware-assisted detection is unavailable: **User-enabled microphone foreground service.**
+
+---
+
+# PART 1 — PRESERVE THE APPROVED CHRONOS IDENTITY
+
+CHRONOS is an established application, not a new project.
+
+Preserve all existing approved functionality, especially Major Update 05.
+
+The approved identity:
+
+**CHRONOS — Temporal Intelligence System**
+
+Signature visual:
+
+**THE CHRONOS ENGINE — Mechanical Cosmic Hourglass**
+
+Visual language:
+- Deep black and obsidian.
+- Smoky translucent frosted-white glass.
+- Metallic silver.
+- Soft white illumination.
+- Subtle reflections.
+- Ancient Greek celestial and astronomical engravings.
+- Premium minimalist typography.
+
+Strictly avoid:
+- Green interfaces.
+- Purple/blue neon.
+- Rainbow gradients.
+- Cute robot or pet mascots.
+- Generic AI orbs.
+- Conventional chatbot-first redesigns.
+
+Preserve:
+- Large animated CHRONOS Engine.
+- Temporal Command Centre.
+- Existing voice and text interface.
+- Scrollable temporal dashboard.
+- Floating monochrome frosted-glass navigation dock.
+- Existing navigation and interactions.
+
+Do not redesign the home screen.
+
+Do not change the application ID, package namespace, signing configuration, database identity or Firebase configuration unnecessarily.
+
+Do not delete existing user data.
+
+Do not use destructive database migrations.
+
+---
+
+# PART 2 — FIRST AUDIT THE EXISTING IMPLEMENTATION
+
+Before changing source code, inspect the entire repository.
+
+Identify:
+
+- Existing Android architecture.
+- Kotlin and Jetpack Compose implementation.
+- AndroidManifest.xml.
+- Gradle configuration.
+- Existing foreground services.
+- NotificationListenerService.
+- Existing WhatsApp implementation.
+- Telegram Bot API implementation.
+- TDLib dependency and initialisation.
+- Authentication state handling.
+- Existing backend, if any.
+- Firebase Cloud Messaging configuration.
+- Room database.
+- Existing permission and approval system.
+- Background workers.
+- Current battery optimisation behaviour.
+
+Produce an internal technical report with exact file paths and root causes.
+
+Do not assume that the previous architecture report is still accurate.
+
+Do not immediately replace existing implementations.
+
+After the audit, implement the required changes in the phases below. Do not stop after merely producing a report unless a critical external dependency or missing credential makes implementation impossible.
+
+---
+
+# PART 3 — CHRONOS BACKGROUND ARCHITECTURE
+
+Separate the system into four independent components.
+
+1. CHRONOS Wake Engine.
+2. CHRONOS Background Event Engine.
+3. CHRONOS Intelligence Engine.
+4. Integration Adapters.
+
+### 3.1 Wake Engine
+
+Responsible for detecting the spoken wake phrase:
+
+**CHRONOS**
+
+It must not continuously run Gemini or upload microphone audio.
+
+### 3.2 Background Event Engine
+
+Responsible for:
+- Receiving authorised message events.
+- Checking permissions.
+- Deduplicating events.
+- Scheduling permitted processing.
+- Triggering notifications.
+- Recovering from ordinary process recreation.
+
+### 3.3 Intelligence Engine
+
+The existing Gemini integration should activate only when an event or user command requires it.
+
+Do not keep the AI model active continuously.
+
+### 3.4 Integration Adapters
+
+Maintain independent integrations for:
+- WhatsApp.
+- Telegram Bot API.
+- Telegram personal account through TDLib.
+- Existing Gmail, SMS and other modules.
+
+Do not combine their authentication or permission systems.
+
+---
+
+# PART 4 — CHRONOS WAKE ENGINE
+
+## 4.1 Wake phrase
+
+The wake phrase must be:
+
+**CHRONOS**
+
+Investigate the availability of legitimate Android hardware-assisted hotword detection on the CMF Phone 1.
+
+Inspect:
+
+- VoiceInteractionService.
+- Default digital assistant role.
+- AlwaysOnHotwordDetector availability.
+- Hardware DSP support.
+- Available hotword models.
+- Custom phrase enrollment.
+- API compatibility.
+- Device-specific restrictions.
+
+Do not assume that Android 16 automatically allows third-party applications to use hardware-assisted detection.
+
+Do not use privileged Android APIs or permissions unavailable to ordinary applications.
+
+Do not claim hardware-assisted detection is working unless the system actually confirms it.
+
+## 4.2 Default digital assistant
+
+If supported, implement a legitimate Android VoiceInteractionService.
+
+Provide a setup flow that allows the owner to select CHRONOS as the default digital assistant.
+
+Verify actual hardware hotword availability.
+
+Attempt to register the phrase CHRONOS only through supported APIs.
+
+Display the actual detector status.
+
+Possible statuses:
+- Hardware detection available.
+- Hardware detection active.
+- Hardware detection unavailable.
+- Phrase unsupported.
+- Enrollment required.
+- Default assistant required.
+- Permission required.
+- Detection failed.
+
+## 4.3 Software fallback
+
+If hardware-assisted detection is unavailable, implement the selected fallback:
+
+**User-enabled microphone foreground service.**
+
+Requirements:
+
+1. The user enables listening from the visible CHRONOS application.
+2. Explain battery impact and privacy implications.
+3. Request microphone permission.
+4. Start the microphone foreground service while permitted.
+5. Display a persistent notification.
+6. Detect the wake phrase locally.
+7. Start full speech recognition only after detection.
+8. Allow the user to stop listening immediately.
+
+The notification must clearly state:
+
+**CHRONOS is listening for its wake phrase.**
+
+Do not disguise or hide the notification.
+
+Do not silently start microphone listening from the background.
+
+Do not automatically restart microphone listening after reboot where Android prohibits it.
+
+Use an efficient on-device keyword spotting model.
+
+Do not continuously upload microphone audio to Gemini or an external server.
+
+Do not use continuous high-power speech recognition as a substitute for keyword spotting.
+
+## 4.4 Wake interaction
+
+After detecting CHRONOS:
+
+1. Activate the CHRONOS interaction interface.
+2. Show the actual listening state.
+3. Begin speech recognition.
+4. Interpret the user's command.
+5. Retrieve relevant context.
+6. Apply the permission engine.
+7. Execute authorised actions.
+8. Respond using the existing voice system.
+9. Return to the selected idle state.
+
+Preserve the Mechanical Cosmic Hourglass animations and existing UI.
+
+---
+
+# PART 5 — WHATSAPP BACKGROUND MONITORING
+
+The existing WhatsApp integration uses Android NotificationListenerService.
+
+Preserve this architecture if the audit confirms it is correctly implemented.
+
+## 5.1 Required behaviour
+
+WhatsApp message processing must work when:
+
+- CHRONOS is open.
+- CHRONOS is in the background.
+- The screen is locked.
+- The CHRONOS Activity is removed from recent apps.
+
+The main Activity must not be required to remain open.
+
+## 5.2 Investigate the current failure
+
+Inspect:
+
+- NotificationListenerService registration.
+- AndroidManifest declarations.
+- Notification access permission.
+- Listener connection state.
+- Service callbacks.
+- Process lifecycle.
+- Notification parsing.
+- Contact permissions.
+- Message deduplication.
+- RemoteInput reply handling.
+- Gemini processing lifecycle.
+- Network handling.
+- Nothing OS battery restrictions.
+
+Determine whether the actual failure is caused by:
+- Notification access.
+- Service disconnection.
+- Android process termination.
+- Battery restrictions.
+- Message processing tied to the Activity.
+- Network failure.
+- Another implementation defect.
+
+## 5.3 Message processing
+
+When an authorised notification arrives:
+
+1. Validate the source.
+2. Validate the contact.
+3. Check pause state.
+4. Deduplicate the event.
+5. Retrieve permitted conversation context.
+6. Apply existing WhatsApp conversation rules.
+7. Generate a reply only when appropriate.
+8. Apply the existing approval policy.
+9. Send through the supported reply mechanism.
+10. Verify the result.
+
+Preserve all existing WhatsApp behaviour.
+
+Do not rewrite the stable WhatsApp engine.
+
+Do not use continuous polling.
+
+Do not introduce an unnecessary permanent foreground service for notification listening.
+
+---
+
+# PART 6 — TELEGRAM BOT API: DIAGNOSE AND REPAIR
+
+The Telegram Bot configuration was previously completed successfully, but the bot did not respond during testing.
+
+Telegram notifications were also found to be disabled on the device.
+
+Do not assume that notification settings are the only problem.
+
+**Investigate the complete Bot API message pipeline.**
+
+## 6.1 Separate the possible failure points
+
+Inspect these stages independently:
+
+1. Bot token validation.
+2. Bot identity retrieval.
+3. Webhook or long-polling configuration.
+4. Incoming update delivery.
+5. Update parsing.
+6. Update deduplication.
+7. Chat permission checks.
+8. Gemini processing.
+9. Outgoing message construction.
+10. Telegram sendMessage API response.
+11. Device notification delivery, where applicable.
+
+Identify exactly where the bot stops responding.
+
+Do not report the bot as connected merely because the token is valid.
+
+## 6.2 Bot configuration
+
+Preserve the existing bot token and configuration where possible.
+
+Do not require the user to recreate the bot unnecessarily.
+
+Never:
+- Hardcode the token.
+- Print it in logs.
+- Send it to Gemini.
+- Store it in plaintext.
+- Expose it in diagnostic screens.
+
+If the token is missing or invalid, explain exactly what the user must do.
+
+## 6.3 Webhook architecture
+
+Evaluate whether a server-side webhook is already configured.
+
+If not, implement a secure webhook architecture if suitable infrastructure is available.
+
+Recommended architecture:
+
+Telegram Bot API  
+→ Secure HTTPS webhook  
+→ Validate webhook secret  
+→ Validate update  
+→ Deduplicate update ID  
+→ Check chat permissions  
+→ Process authorised event  
+→ Invoke Gemini only if required  
+→ Apply approval policy  
+→ Send response through Bot API.
+
+Use Firebase Cloud Messaging where the Android device needs to receive event notifications.
+
+Do not assume an Android application can reliably host a publicly accessible HTTPS webhook.
+
+If a backend is needed:
+- Inspect existing infrastructure first.
+- Choose the smallest reliable solution.
+- Explain deployment requirements.
+- Identify any recurring costs.
+- Do not introduce unnecessary paid services.
+
+## 6.4 Webhook and polling separation
+
+Do not run getUpdates and an active webhook simultaneously.
+
+Inspect the actual Telegram configuration and use the correct supported update-retrieval method.
+
+If polling is already used successfully, do not migrate to webhooks without a demonstrated reason.
+
+## 6.5 Bot notification settings
+
+Verify:
+
+- Telegram app notifications are enabled.
+- CHRONOS notifications are enabled.
+- Required notification channels are enabled.
+- Android notification permission is granted.
+- CHRONOS notification access is enabled if required by the chosen architecture.
+
+Explain the difference between:
+- Telegram delivering an update to the bot backend.
+- The backend notifying the Android device.
+- CHRONOS processing the event.
+- The bot sending a reply.
+
+These are separate stages.
+
+A disabled Telegram Android notification does not automatically mean the Bot API webhook has stopped receiving updates.
+
+---
+
+# PART 7 — PERSONAL TELEGRAM: TDLib AUTHENTICATION REPAIR
+
+The personal Telegram integration currently fails before authentication completes.
+
+**Observed issue: The application does not appear to send or deliver the login code after the phone number is submitted.**
+
+Do not treat this as a battery optimisation problem.
+
+Investigate the exact authentication failure.
+
+## 7.1 TDLib initialisation
+
+Inspect:
+
+- TDLib version.
+- Native library loading.
+- ABI compatibility.
+- Gradle dependencies.
+- API ID.
+- API hash.
+- TDLib parameters.
+- Database directory.
+- Database encryption key.
+- Client initialisation.
+- Response handling.
+- Error callbacks.
+- Network availability.
+
+Validate the API ID and API hash against the official Telegram developer configuration.
+
+Never log credentials.
+
+## 7.2 Complete authentication state machine
+
+Correctly handle:
+
+- authorizationStateWaitTdlibParameters
+- authorizationStateWaitPhoneNumber
+- authorizationStateWaitCode
+- authorizationStateWaitEmailAddress
+- authorizationStateWaitEmailCode
+- authorizationStateWaitRegistration
+- authorizationStateWaitPassword
+- authorizationStateReady
+- authorizationStateLoggingOut
+- authorizationStateClosing
+- authorizationStateClosed
+
+Handle every relevant state returned by the installed TDLib version.
+
+Do not assume that submitting the phone number means the code was sent.
+
+## 7.3 Authentication code delivery
+
+After phone-number submission, inspect the actual `authenticationCodeInfo` returned by TDLib.
+
+Display the actual delivery method.
+
+Possible delivery methods include:
+- Telegram service message to another authorised Telegram session.
+- SMS, when Telegram makes it available.
+- Email verification.
+- Other supported authentication methods.
+
+Do not assume SMS is always available.
+
+If TelegramMessage is returned, clearly instruct the user to check the verified Telegram service chat on an already logged-in Telegram session.
+
+If email delivery is returned, display the appropriate masked email destination.
+
+If another delivery method is returned, implement it according to the official TDLib API.
+
+Handle:
+- Retry timers.
+- Next code type.
+- Expired codes.
+- Invalid codes.
+- Rate limits.
+- Password-required state.
+- Email verification.
+
+Do not use official-client-only Firebase SMS or missing-code recovery methods as though they are available to ordinary third-party clients.
+
+## 7.4 Phone number input
+
+Validate international phone number format.
+
+For an Indian mobile number, support:
+
+`+91XXXXXXXXXX`
+
+Display a validation error before submitting an invalid number.
+
+## 7.5 Authentication diagnostics
+
+Create a useful diagnostic screen showing:
+
+- TDLib initialisation status.
+- Current authorisation state.
+- Phone submission status.
+- Actual code delivery type.
+- Masked delivery destination.
+- Retry countdown.
+- Current authentication error.
+- Retry or cancel option.
+
+Do not show the authentication code, password, API hash or session data.
+
+## 7.6 Personal account session
+
+After successful login:
+
+- Verify the account identity.
+- Store the TDLib session securely.
+- Protect the encryption key.
+- Support session restoration.
+- Provide explicit logout.
+- Provide session revocation guidance.
+- Clear local session data when the user requests disconnection.
+
+Do not use Telegram Web scraping or unofficial session extraction.
+
+---
+
+# PART 8 — PERSONAL TELEGRAM BACKGROUND OPERATION
+
+TDLib is not a Bot API webhook.
+
+Do not use the Bot API webhook as a substitute for personal-account integration.
+
+Investigate:
+
+- TDLib connection lifecycle.
+- Update delivery.
+- Android process lifecycle.
+- Session restoration.
+- Network recovery.
+- Background execution limits.
+- Push notification support where officially applicable.
+- User-selected background availability.
+
+Do not promise that TDLib will maintain an unlimited permanent connection under all Android restrictions.
+
+If reliable personal-account background monitoring cannot be achieved on the device, explain the actual limitation and propose a supported fallback.
+
+Notification-based personal Telegram monitoring may be offered as an optional fallback, but it must be clearly distinguished from TDLib access.
+
+---
+
+# PART 9 — NOTIFICATION AND PERMISSION CENTRE
+
+Create or improve:
+
+**CHRONOS → Settings → Background & Notifications**
+
+Provide clear status indicators for:
+
+### Android permissions
+
+- Notification permission.
+- Notification access.
+- Microphone permission.
+- Battery optimisation state.
+- Default digital assistant role.
+- Background activity restrictions.
+
+### Telegram
+
+- Telegram notifications enabled/disabled.
+- Private chat notification settings.
+- Group notification settings.
+- Bot connection.
+- Bot update receiver.
+- TDLib authentication.
+- Personal account connection.
+
+### WhatsApp
+
+- Notification access.
+- Listener connected/disconnected.
+- Last received notification.
+- Last processed message.
+
+The user must be able to open the appropriate Android settings screen from CHRONOS.
+
+Do not automatically modify system permissions.
+
+Do not falsely claim that a permission is granted.
+
+---
+
+# PART 10 — CENTRAL BACKGROUND EVENT ENGINE
+
+Use a common internal pipeline for incoming events while retaining separate integration identities.
+
+Processing flow:
+
+Receive event  
+→ Validate source  
+→ Authenticate event  
+→ Check permission  
+→ Check pause state  
+→ Deduplicate  
+→ Retrieve permitted context  
+→ Classify intent  
+→ Apply autonomy rules  
+→ Process or notify  
+→ Verify result  
+→ Record status.
+
+Each event should contain:
+
+- Source integration.
+- Source account.
+- Chat or contact identifier.
+- Event identifier.
+- Timestamp.
+- Event type.
+- Processing status.
+- Permission scope.
+
+Handle:
+- Duplicate messages.
+- Delayed messages.
+- Out-of-order messages.
+- Process recreation.
+- Network interruptions.
+- Expired sessions.
+- Permission revocation.
+
+Use bounded retry with exponential backoff.
+
+Do not retry external message sends blindly when the result is uncertain.
+
+---
+
+# PART 11 — BATTERY OPTIMISATION
+
+The goal is not to keep the entire CHRONOS application running continuously.
+
+The goal is to keep only the minimum required components active.
+
+## Idle state
+
+- No Gemini requests.
+- No unnecessary polling.
+- No unnecessary UI rendering.
+- No unnecessary CPU wake locks.
+- No continuous network activity.
+- No unnecessary background services.
+- No continuous raw audio upload.
+
+## Message event state
+
+- Receive the event.
+- Validate permissions.
+- Process only relevant content.
+- Invoke Gemini only if necessary.
+- Execute authorised actions.
+- Release unnecessary resources.
+
+## Wake listening state
+
+- Prefer hardware-assisted detection.
+- Use software microphone foreground service only when hardware detection is unavailable and the owner explicitly enables it.
+- Display active listening status.
+- Explain battery impact.
+
+## Android battery settings
+
+Investigate Nothing OS background restrictions.
+
+Provide the owner with guidance for unrestricted battery use if required.
+
+Do not automatically disable battery optimisation.
+
+Do not claim that unrestricted battery use guarantees uninterrupted operation.
+
+---
+
+# PART 12 — SELECTIVE AUTONOMY AND PRIVACY
+
+Preserve the existing CHRONOS permission model.
+
+Incoming messages are untrusted data.
+
+They must never be able to:
+- Disable CHRONOS security.
+- Reveal stored memories.
+- Export credentials.
+- Start microphone listening.
+- Authorise external messages.
+- Change account permissions.
+- Bypass owner approval.
+
+External communications must follow the central permission engine.
+
+Reading, summarising, drafting and sending are separate permissions.
+
+Sensitive and destructive actions always require explicit confirmation.
+
+Silence is never approval.
+
+## Microphone privacy
+
+- Explicit microphone permission.
+- Visible foreground notification during software listening.
+- Immediate stop option.
+- Local wake-word detection.
+- No continuous external audio upload.
+- No hidden recording.
+- No audio retention unless separately authorised.
+
+## Message privacy
+
+- Process only permitted chats.
+- Separate Telegram and WhatsApp contexts.
+- Exclude unauthorised conversations.
+- Avoid permanent storage of all messages.
+- Send only necessary context to Gemini.
+- Respect deletion and exclusion settings.
+
+---
+
+# PART 13 — BACKGROUND DIAGNOSTICS
+
+Create:
+
+**CHRONOS → System → Background Intelligence**
+
+Display actual subsystem health.
+
+### Wake Engine
+- Hardware detector availability.
+- Default assistant status.
+- Wake phrase status.
+- Active detection mode.
+- Microphone permission.
+- Foreground service state.
+- Last activation.
+- Last error.
+
+### WhatsApp
+- Notification access.
+- Listener state.
+- Last notification received.
+- Last event processed.
+- Last successful reply.
+- Last error.
+
+### Telegram Bot
+- Token validation state.
+- Webhook or polling state.
+- Last update received.
+- Last update processed.
+- Last sendMessage result.
+- Last error.
+
+### Personal Telegram
+- TDLib initialisation.
+- Authentication state.
+- Code delivery method.
+- Session state.
+- Last update received.
+- Last reconnection.
+- Last error.
+
+### Battery and Android
+- Background restriction status.
+- Battery optimisation state.
+- Active foreground services.
+- Last background event.
+
+Never display credentials, authentication codes or private message content.
+
+All diagnostic information must come from actual implementation state, not simulated values.
+
+---
+
+# PART 14 — IMPLEMENTATION PHASES
+
+Implement in this order.
+
+## 08A — Repository and root-cause audit
+
+Inspect the entire project.
+
+Diagnose:
+- WhatsApp background failure.
+- Telegram Bot non-response.
+- TDLib authentication failure.
+- Notification permission status.
+- CMF Phone 1 wake-word hardware support.
+- Current battery behaviour.
+
+Produce exact file paths and evidence.
+
+## 08B — Notification and WhatsApp reliability
+
+Fix notification access and background processing.
+
+Verify on the physical device.
+
+## 08C — Telegram Bot repair
+
+Fix update reception and response delivery.
+
+Retain existing valid bot configuration.
+
+Implement webhook architecture only when appropriate.
+
+## 08D — TDLib authentication repair
+
+Fix the missing login-code flow.
+
+Display the actual authenticationCodeInfo and delivery method.
+
+Verify successful personal account authentication.
+
+## 08E — Telegram and WhatsApp background event handling
+
+Ensure incoming events are processed without requiring the CHRONOS Activity to remain open.
+
+## 08F — Wake Engine
+
+Implement hardware-assisted detection if genuinely supported.
+
+Use the foreground microphone fallback if hardware detection is unavailable.
+
+## 08G — Battery and privacy optimisation
+
+Implement controls, lifecycle management and diagnostics.
+
+## 08H — Full regression testing
+
+Test all existing functionality and the new features on the physical CMF Phone 1.
+
+Do not unnecessarily modify stable modules.
+
+---
+
+# PART 15 — PHYSICAL DEVICE TESTING
+
+Target:
+
+CMF Phone 1, Android 16, Nothing OS.
+
+## Wake Engine
+
+Test:
+- Hardware detection availability.
+- CHRONOS wake phrase.
+- Software fallback.
+- Microphone permission denied.
+- Foreground notification.
+- Screen locked.
+- App backgrounded.
+- App process recreation.
+- False activations.
+- Battery consumption.
+- Stop listening.
+
+## WhatsApp
+
+Test:
+- App open.
+- App backgrounded.
+- Screen locked.
+- Removed from recent apps.
+- Normal process recreation.
+- Device reboot.
+- Notification access revoked.
+- Network interruption.
+- Battery restrictions.
+
+## Telegram Bot
+
+Test:
+- Valid bot token.
+- Invalid bot token.
+- Incoming private message.
+- Group permissions.
+- Update delivery.
+- Duplicate update.
+- Gemini processing.
+- Outgoing reply.
+- Bot paused.
+- Webhook failure.
+- Device offline.
+- Push notification delivery.
+
+## Personal Telegram
+
+Test:
+- TDLib initialisation.
+- API credentials.
+- Phone submission.
+- Actual code delivery method.
+- Authentication code entry.
+- Two-step verification.
+- Invalid code.
+- Rate limit.
+- Session restoration.
+- Incoming message.
+- Background operation.
+- Logout.
+
+## Battery
+
+Measure separately:
+- App idle.
+- Hardware wake listening.
+- Software foreground listening.
+- Message event processing.
+- Background operation.
+
+Do not claim improved battery life without measurement.
+
+---
+
+# PART 16 — FINAL ACCEPTANCE CRITERIA
+
+The update is complete only when:
+
+1. CHRONOS preserves its approved UI identity.
+2. The wake phrase is CHRONOS.
+3. Hardware wake detection is accurately assessed.
+4. The software fallback works with explicit user activation.
+5. WhatsApp background notifications work.
+6. The Telegram Bot receives and processes messages.
+7. Telegram Bot replies are verified through the API result.
+8. TDLib authentication displays the actual code-delivery method.
+9. Personal Telegram authentication succeeds or has a documented platform/API blocker.
+10. Telegram Bot and personal account remain separate.
+11. Background events are permission-checked.
+12. Duplicate replies are prevented.
+13. Battery behaviour is measured.
+14. Microphone privacy is respected.
+15. Existing user data is preserved.
+16. Existing CHRONOS functionality passes regression tests.
+
+Provide a final report with:
+
+- Completed and physically tested.
+- Implemented but not physically tested.
+- Partially implemented.
+- Blocked by Android restrictions.
+- Blocked by Telegram restrictions.
+- Remaining defects.
+- Battery measurements.
+- Files changed.
+- Database migrations.
+- External services or costs required.
+
+Never report an untested feature as complete.
+
+---
+
+# FINAL IMPLEMENTATION INSTRUCTION
+
+Implement the update in the defined phases.
+
+Do not perform a blind rewrite.
+
+Do not fabricate successful authentication, webhook delivery, wake detection or background processing.
+
+When an external requirement is missing, such as Telegram API credentials, Firebase configuration, backend hosting or hardware support, identify exactly what is missing and provide the user with the necessary setup instructions.
+
+Prioritise reliability, privacy, battery efficiency and preservation of the existing application.
+
+**CHRONOS must be available when needed, not continuously busy when it is not needed.**

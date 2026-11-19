@@ -1,0 +1,6 @@
+{
+  "name": "Chronos",
+  "description": "Chronos is an autonomous AI assistant with smart scheduling, Android Clock integration, expressive mascot, and persistent memory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

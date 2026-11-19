@@ -1,0 +1,387 @@
+=== app/src/main/java/com/thakku/assistant/MainActivity.kt ===
+package com.thakku.assistant
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.thakku.assistant.ui.navigation.ThakkuNavHost
+import com.thakku.assistant.ui.theme.ThakkuTheme
+import com.thakku.assistant.viewmodel.ThakkuViewModel
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: ThakkuViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ThakkuTheme {
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    ThakkuNavHost(
+                        viewModel = viewModel,
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+=== app/src/main/java/com/thakku/assistant/ui/components/ThakkuMascot.kt ===
+package com.thakku.assistant.ui.components
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import com.thakku.assistant.ui.theme.ThakkuColors
+
+enum class MascotMood { HAPPY, LISTENING, THINKING, WORKING, DONE, SLEEPY }
+
+@Composable
+fun ThakkuMascot(
+    mood: MascotMood,
+    modifier: Modifier = Modifier.size(160.dp)
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "mascot")
+    val sproutBounce by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (mood == MascotMood.WORKING) 8f else 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sprout"
+    )
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Outer hood in deep green #254D3A
+        drawRoundRect(
+            color = ThakkuColors.DeepGreen,
+            topLeft = Offset(w * 0.22f, h * 0.22f),
+            size = Size(w * 0.56f, h * 0.65f),
+            cornerRadius = CornerRadius(w * 0.28f, h * 0.32f)
+        )
+
+        // Cream inner face body #F5F5E9
+        drawRoundRect(
+            color = ThakkuColors.WarmCream,
+            topLeft = Offset(w * 0.28f, h * 0.30f),
+            size = Size(w * 0.44f, h * 0.48f),
+            cornerRadius = CornerRadius(w * 0.22f, h * 0.24f)
+        )
+
+        // Dark digital visor #0E1512
+        drawRoundRect(
+            color = ThakkuColors.Charcoal,
+            topLeft = Offset(w * 0.33f, h * 0.39f),
+            size = Size(w * 0.34f, h * 0.24f),
+            cornerRadius = CornerRadius(w * 0.10f, h * 0.10f)
+        )
+
+        // Expressive Sage eyes #8DBA8E
+        when (mood) {
+            MascotMood.HAPPY, MascotMood.DONE -> {
+                drawArc(
+                    color = ThakkuColors.Sage,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.38f, h * 0.45f),
+                    size = Size(w * 0.08f, h * 0.07f),
+                    style = Stroke(width = 6f)
+                )
+                drawArc(
+                    color = ThakkuColors.Sage,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.54f, h * 0.45f),
+                    size = Size(w * 0.08f, h * 0.07f),
+                    style = Stroke(width = 6f)
+                )
+            }
+            MascotMood.LISTENING -> {
+                drawCircle(color = ThakkuColors.Sage, radius = w * 0.035f, center = Offset(w * 0.42f, h * 0.49f))
+                drawCircle(color = ThakkuColors.Sage, radius = w * 0.035f, center = Offset(w * 0.58f, h * 0.49f))
+            }
+            else -> {
+                drawCircle(color = ThakkuColors.Sage, radius = w * 0.03f, center = Offset(w * 0.42f, h * 0.48f))
+                drawCircle(color = ThakkuColors.Sage, radius = w * 0.03f, center = Offset(w * 0.58f, h * 0.48f))
+            }
+        }
+
+        // Headphones on sides
+        drawRoundRect(
+            color = ThakkuColors.Charcoal,
+            topLeft = Offset(w * 0.16f, h * 0.42f),
+            size = Size(w * 0.08f, h * 0.20f),
+            cornerRadius = CornerRadius(8f, 8f)
+        )
+        drawRoundRect(
+            color = ThakkuColors.Charcoal,
+            topLeft = Offset(w * 0.76f, h * 0.42f),
+            size = Size(w * 0.08f, h * 0.20f),
+            cornerRadius = CornerRadius(8f, 8f)
+        )
+
+        // Sprout with gentle bounce
+        drawOval(
+            color = ThakkuColors.Sage,
+            topLeft = Offset(w * 0.47f, h * 0.08f - sproutBounce),
+            size = Size(w * 0.09f, h * 0.12f)
+        )
+    }
+}
+
+
+=== app/src/main/java/com/thakku/assistant/data/local/ThakkuDatabase.kt ===
+package com.thakku.assistant.data.local
+
+import androidx.room.*
+
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "tasks")
+data class TaskEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val originalRequest: String,
+    val status: String,
+    val progress: Int,
+    val summary: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "memories")
+data class MemoryEntity(
+    @PrimaryKey val id: String,
+    val category: String, // "About Me", "Saved Facts", "Task Memory"
+    val content: String,
+    val sourceContext: String,
+    val createdAt: Long
+)
+
+@Entity(tableName = "approvals")
+data class ApprovalEntity(
+    @PrimaryKey val id: String,
+    val taskId: String,
+    val stepId: String,
+    val actionTitle: String,
+    val toolName: String,
+    val payloadJson: String,
+    val payloadHash: String,
+    val consequence: String,
+    val permission: String?,
+    val decision: String, // "pending", "approved", "rejected"
+    val timestamp: Long
+)
+
+@Dao
+interface ThakkuDao {
+    @Query("SELECT * FROM tasks ORDER BY createdAt DESC")
+    suspend fun getAllTasks(): List<TaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTask(task: TaskEntity)
+
+    @Query("SELECT * FROM memories ORDER BY createdAt DESC")
+    suspend fun getAllMemories(): List<MemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemory(memory: MemoryEntity)
+
+    @Query("SELECT * FROM approvals WHERE decision = 'pending'")
+    suspend fun getPendingApprovals(): List<ApprovalEntity>
+
+    @Query("UPDATE approvals SET decision = :decision WHERE id = :id")
+    suspend fun resolveApproval(id: String, decision: String)
+}
+
+@Database(
+    entities = [ConversationEntity::class, TaskEntity::class, MemoryEntity::class, ApprovalEntity::class],
+    version = 1,
+    exportSchema = false
+)
+abstract class ThakkuDatabase : RoomDatabase() {
+    abstract fun thakkuDao(): ThakkuDao
+}
+
+
+=== app/src/main/java/com/thakku/assistant/agent/ToolRegistry.kt ===
+package com.thakku.assistant.agent
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.AlarmClock
+
+enum class RiskLevel { READ_ONLY, CONSEQUENCE_LOW, CONSEQUENCE_HIGH }
+
+data class ToolDefinition(
+    val name: String,
+    val description: String,
+    val riskLevel: RiskLevel,
+    val requiredPermission: String?,
+    val executionHandler: suspend (Context, Map<String, Any>) -> ToolResult
+)
+
+data class ToolResult(val success: Boolean, val message: String, val data: Any? = null)
+
+object ToolRegistry {
+    val tools = mapOf(
+        "create_reminder" to ToolDefinition(
+            name = "create_reminder",
+            description = "Schedules an active reminder in Android notification / alarm system",
+            riskLevel = RiskLevel.CONSEQUENCE_HIGH,
+            requiredPermission = "android.permission.POST_NOTIFICATIONS",
+            executionHandler = { context, args ->
+                val title = args["title"] as? String ?: "Thakku Reminder"
+                ToolResult(true, "Reminder '$title' successfully scheduled via AlarmManager.")
+            }
+        ),
+        "organize_files" to ToolDefinition(
+            name = "organize_files",
+            description = "Groups documents and PDFs into target subject subfolders via SAF",
+            riskLevel = RiskLevel.CONSEQUENCE_HIGH,
+            requiredPermission = "android.permission.MANAGE_MEDIA",
+            executionHandler = { context, args ->
+                val target = args["target"] as? String ?: "Organized"
+                ToolResult(true, "Organized study PDF documents into target folder: $target")
+            }
+        ),
+        "create_study_plan" to ToolDefinition(
+            name = "create_study_plan",
+            description = "Generates a structured multi-week daily timetable",
+            riskLevel = RiskLevel.READ_ONLY,
+            requiredPermission = null,
+            executionHandler = { _, args ->
+                ToolResult(true, "Generated 55-day milestone study schedule.")
+            }
+        )
+    )
+}
+
+
+=== app/build.gradle.kts ===
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+android {
+    namespace = "com.thakku.assistant"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.thakku.assistant"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    
+    // Room Database
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    
+    // Coroutines & DataStore
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore.preferences)
+}
+
+
+=== app/src/main/AndroidManifest.xml ===
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Permissions justified in Thakku Specification -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_MEDIA_DOCUMENTS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Thakku"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Thakku">
+        
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Thakku">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+
