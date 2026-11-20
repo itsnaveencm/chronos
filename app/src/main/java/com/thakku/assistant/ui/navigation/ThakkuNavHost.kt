@@ -1,7 +1,8 @@
 package com.thakku.assistant.ui.navigation
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -15,28 +16,45 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.thakku.assistant.ui.components.*
-import com.thakku.assistant.ui.screens.*
-import com.thakku.assistant.ui.screens.settings.SystemHubScreen
+import com.thakku.assistant.ui.screens.TemporalCommandCentreScreen
+import com.thakku.assistant.ui.screens.VaultHubScreen
+import com.thakku.assistant.ui.screens.channels.ChannelRoute
+import com.thakku.assistant.ui.screens.channels.ChannelsHubScreen
+import com.thakku.assistant.ui.screens.schedule.ScheduleListScreen
+import com.thakku.assistant.ui.screens.settings.BackgroundAndNotificationsScreen
+import com.thakku.assistant.ui.screens.settings.BackgroundDiagnosticsScreen
+import com.thakku.assistant.ui.screens.settings.TelegramConnectionCentreScreen
 import com.thakku.assistant.ui.theme.ThakkuColors
 import com.thakku.assistant.viewmodel.ThakkuViewModel
 import kotlin.math.roundToInt
 
+/**
+ * Root Navigation Shell for CHRONOS (3-Hub Architecture):
+ * - Hub 1: Command (`TemporalCommandCentreScreen` with untouched Mechanical Cosmic Hourglass + 2x2 Bento Grid)
+ * - Hub 2: Channels (`ChannelsHubScreen` -> WhatsApp, Telegram, Gmail, SMS drill-down Control Rooms)
+ * - Hub 3: Vault (`VaultHubScreen` -> Hybrid Memory, Task & Approval History, System Diagnostics)
+ *
+ * Preserves full Major Update 05 Schedule Hub modal, Telegram Connection Centre, Background Diagnostics,
+ * Quick Settings Drawer, and Master Kill Switch hibernation overlay.
+ */
 @Composable
 fun ThakkuNavHost(
     viewModel: ThakkuViewModel,
     modifier: Modifier = Modifier
 ) {
     var currentTab by remember { mutableStateOf(ThakkuTab.COMMAND) }
-    var workspaceInitialSection by remember { mutableStateOf(WorkspaceSection.HUB) }
+    var channelsInitialRoute by remember { mutableStateOf(ChannelRoute.HUB) }
+    var isScheduleHubOpen by remember { mutableStateOf(false) }
+
     val mascotMood by viewModel.mascotMood.collectAsState()
     val isMuted by viewModel.soundPlayer.isMuted.collectAsState()
     val isKillSwitchActive by viewModel.isKillSwitchActive.collectAsState()
@@ -52,7 +70,6 @@ fun ThakkuNavHost(
         currentTab = ThakkuTab.COMMAND
     }
 
-    // Tactile screen shake animation
     val shakeOffset = remember { Animatable(0f) }
     LaunchedEffect(screenShakeTrigger) {
         if (screenShakeTrigger > 0) {
@@ -74,20 +91,19 @@ fun ThakkuNavHost(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(ThakkuColors.AmoledBlack)
             .offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = ThakkuColors.DeepBlack,
+            containerColor = ThakkuColors.AmoledBlack,
             topBar = {
                 ThakkuTopBar(
                     mood = mascotMood,
                     isMuted = isMuted,
                     pendingApprovalsCount = pendingApprovals.size,
                     isKillSwitchActive = isKillSwitchActive,
-                    onMoodClick = {
-                        viewModel.openQuickSettings()
-                    },
+                    onMoodClick = { viewModel.openQuickSettings() },
                     onToggleMute = { viewModel.soundPlayer.toggleMute() },
                     onToggleKillSwitch = { viewModel.toggleKillSwitch() },
                     onOpenQuickSettings = { viewModel.toggleQuickSettings() },
@@ -99,8 +115,8 @@ fun ThakkuNavHost(
                     currentTab = currentTab,
                     pendingApprovalsCount = pendingApprovals.size,
                     onTabSelected = { tab ->
-                        if (tab == ThakkuTab.WORKSPACE) {
-                            workspaceInitialSection = WorkspaceSection.HUB
+                        if (tab == ThakkuTab.CHANNELS) {
+                            channelsInitialRoute = ChannelRoute.HUB
                         }
                         currentTab = tab
                     }
@@ -116,35 +132,22 @@ fun ThakkuNavHost(
                     ThakkuTab.COMMAND -> TemporalCommandCentreScreen(
                         viewModel = viewModel,
                         onNavigateToTab = { tab ->
-                            if (tab == ThakkuTab.WORKSPACE) workspaceInitialSection = WorkspaceSection.HUB
-                            currentTab = tab
-                        }
-                    )
-                    ThakkuTab.SCHEDULES -> com.thakku.assistant.ui.screens.schedule.ScheduleListScreen(
-                        viewModel = viewModel
-                    )
-                    ThakkuTab.TASKS -> TasksScreen(
-                        viewModel = viewModel,
-                        onNavigateToApprovals = {}
-                    )
-                    ThakkuTab.WORKSPACE -> WorkspaceScreen(
-                        viewModel = viewModel,
-                        initialSection = workspaceInitialSection
-                    )
-                    ThakkuTab.SYSTEM -> SystemHubScreen(
-                        viewModel = viewModel,
-                        onNavigateToTab = { tab ->
-                            if (tab == ThakkuTab.WORKSPACE) workspaceInitialSection = WorkspaceSection.HUB
+                            if (tab == ThakkuTab.CHANNELS) channelsInitialRoute = ChannelRoute.HUB
                             currentTab = tab
                         },
-                        onOpenWhatsAppWorkspace = {
-                            workspaceInitialSection = WorkspaceSection.WHATSAPP
-                            currentTab = ThakkuTab.WORKSPACE
-                        }
+                        onOpenSchedules = { isScheduleHubOpen = true }
+                    )
+                    ThakkuTab.CHANNELS -> ChannelsHubScreen(
+                        viewModel = viewModel,
+                        initialRoute = channelsInitialRoute
+                    )
+                    ThakkuTab.VAULT -> VaultHubScreen(
+                        viewModel = viewModel,
+                        onOpenSchedules = { isScheduleHubOpen = true }
                     )
                 }
 
-                // Full Frosted Glass Hibernation Overlay when Master Kill Switch is ON
+                // AMOLED Hibernation Overlay when Master Kill Switch is ON
                 if (isKillSwitchActive) {
                     Box(
                         modifier = Modifier
@@ -152,40 +155,36 @@ fun ThakkuNavHost(
                             .background(ThakkuColors.GlassOverlay),
                         contentAlignment = Alignment.Center
                     ) {
-                        GlassSurface(
+                        BentoCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(24.dp),
-                            shape = RoundedCornerShape(28.dp),
-                            backgroundColor = ThakkuColors.GlassSurfaceDark,
-                            borderColor = ThakkuColors.CoralRed.copy(alpha = 0.5f)
+                            contentPadding = PaddingValues(24.dp)
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(72.dp)
+                                        .size(68.dp)
                                         .clip(CircleShape)
-                                        .background(ThakkuColors.CoralRed.copy(alpha = 0.2f))
-                                        .border(1.5.dp, ThakkuColors.CoralRed, CircleShape)
+                                        .background(ThakkuColors.CoralRed.copy(alpha = 0.16f))
+                                        .border(1.dp, ThakkuColors.CoralRed.copy(alpha = 0.6f), CircleShape)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PowerSettingsNew,
                                         contentDescription = "Hibernating",
                                         tint = ThakkuColors.CoralRed,
-                                        modifier = Modifier.size(38.dp)
+                                        modifier = Modifier.size(34.dp)
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
                                 Text(
-                                    text = "Chronos is Hibernating",
+                                    text = "CHRONOS is Hibernating",
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
                                         color = ThakkuColors.TextPrimary
@@ -195,9 +194,9 @@ fun ThakkuNavHost(
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Text(
-                                    text = "Emergency Kill Switch is ON. Background WhatsApp bot listener, alarm schedules, and battery usage are completely stopped.",
+                                    text = "Master Kill Switch is ON. Background WhatsApp listener, Telegram sessions, SMS radar, and scheduled automation are paused.",
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = ThakkuColors.TextSecondary,
+                                        color = ThakkuColors.TitaniumMuted,
                                         textAlign = TextAlign.Center,
                                         lineHeight = 20.sp,
                                         fontSize = 13.sp
@@ -215,14 +214,14 @@ fun ThakkuNavHost(
                                     Icon(
                                         Icons.Default.PowerSettingsNew,
                                         contentDescription = null,
-                                        tint = ThakkuColors.FrostedWhite,
+                                        tint = ThakkuColors.MutedLavender,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "Resume Chronos (Turn Off Kill Switch)",
+                                        "Resume CHRONOS",
                                         fontWeight = FontWeight.Bold,
-                                        color = ThakkuColors.TextPrimary
+                                        color = ThakkuColors.MutedLavender
                                     )
                                 }
 
@@ -255,26 +254,52 @@ fun ThakkuNavHost(
             }
         }
 
-        // Pull-Down Quick Settings Control Center
+        // Major Update 05 Full Schedule & Android Clock Hub Overlay
+        if (isScheduleHubOpen) {
+            Dialog(
+                onDismissRequest = { isScheduleHubOpen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                AtmosphericBackground(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            ChronosPageHeader(
+                                title = "Schedules & Clock",
+                                subtitle = "CHRONOS → Android Clock Engine",
+                                onBack = { isScheduleHubOpen = false },
+                                backTestTag = "schedule_hub_back"
+                            )
+                        }
+                        ScheduleListScreen(
+                            viewModel = viewModel,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
         QuickSettingsDrawer(
             viewModel = viewModel,
             isOpen = isQuickSettingsOpen,
             onClose = { viewModel.toggleQuickSettings() }
         )
 
-        // Physical Phone Install QR Code Modal
         InstallModal(
             isOpen = isInstallModalOpen,
             onDismiss = { viewModel.toggleInstallModal() }
         )
 
-        // CHRONOS -> Settings -> Integrations -> Telegram Connection Centre
         if (isTelegramConnectionCentreOpen) {
-            androidx.compose.ui.window.Dialog(
+            Dialog(
                 onDismissRequest = { viewModel.closeTelegramConnectionCentre() },
-                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
-                com.thakku.assistant.ui.screens.settings.TelegramConnectionCentreScreen(
+                TelegramConnectionCentreScreen(
                     viewModel = viewModel,
                     onNavigateBack = { viewModel.closeTelegramConnectionCentre() },
                     applySystemInsets = true,
@@ -283,13 +308,12 @@ fun ThakkuNavHost(
             }
         }
 
-        // CHRONOS -> System -> Background Intelligence
         if (isBackgroundDiagnosticsOpen) {
-            androidx.compose.ui.window.Dialog(
+            Dialog(
                 onDismissRequest = { viewModel.closeBackgroundDiagnostics() },
-                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
-                com.thakku.assistant.ui.screens.settings.BackgroundDiagnosticsScreen(
+                BackgroundDiagnosticsScreen(
                     onNavigateBack = { viewModel.closeBackgroundDiagnostics() },
                     applySystemInsets = true,
                     modifier = Modifier.fillMaxSize()
@@ -297,13 +321,12 @@ fun ThakkuNavHost(
             }
         }
 
-        // CHRONOS -> Settings -> Background & Notifications
         if (isBackgroundNotificationsOpen) {
-            androidx.compose.ui.window.Dialog(
+            Dialog(
                 onDismissRequest = { viewModel.closeBackgroundNotifications() },
-                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
-                com.thakku.assistant.ui.screens.settings.BackgroundAndNotificationsScreen(
+                BackgroundAndNotificationsScreen(
                     onNavigateBack = { viewModel.closeBackgroundNotifications() },
                     onOpenDiagnostics = {
                         viewModel.closeBackgroundNotifications()

@@ -55,9 +55,11 @@ fun ScheduleReviewDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = "Review Clock Handoff",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    text = "REVIEW CLOCK HANDOFF",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 16.sp,
+                        color = ThakkuColors.TextPrimary
+                    )
                 )
             }
         },
@@ -91,9 +93,10 @@ fun ScheduleReviewDialog(
                             )
                             Text(
                                 text = ClockHandoffHelper.formatTime(schedule.hour, schedule.minute),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ThakkuColors.TextPrimary
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 18.sp,
+                                    color = ThakkuColors.MutedLavender
+                                )
                             )
                         }
 
@@ -593,9 +596,10 @@ fun CreateScheduleDialog(
                     ) {
                         Text(
                             text = ClockHandoffHelper.formatTime(hour, minute),
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ThakkuColors.TextPrimary
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontSize = 26.sp,
+                                color = ThakkuColors.TextPrimary
+                            )
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))

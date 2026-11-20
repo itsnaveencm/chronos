@@ -1,5 +1,10 @@
 package com.thakku.assistant.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,13 +28,143 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thakku.assistant.ui.theme.ChronosTextStyles
+import com.thakku.assistant.ui.theme.DotMatrixFontFamily
 import com.thakku.assistant.ui.theme.ThakkuColors
 
 /**
- * Shared monochrome frosted-glass UI building blocks for CHRONOS.
- * Ensures unified hierarchy, generous 48dp+ touch targets, crisp silver/obsidian contrast,
- * and zero cramped text wrapping across all hubs and nested screens.
+ * Shared CHRONOS AMOLED Dot-Matrix & Muted Lavender Bento Design System.
  */
+
+@Composable
+fun BentoCard(
+    modifier: Modifier = Modifier,
+    isHighlighted: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val bg = if (isHighlighted) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurface
+    val border = if (isHighlighted) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(20.dp))
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+@Composable
+fun BentoAccordionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    badge: String? = null,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(ThakkuColors.BentoSurface)
+            .border(
+                width = 1.dp,
+                color = if (expanded) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder,
+                shape = RoundedCornerShape(20.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .let { if (testTag != null) it.testTag(testTag) else it }
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (expanded) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurfaceElevated)
+                    .border(
+                        1.dp,
+                        if (expanded) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder,
+                        RoundedCornerShape(12.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = if (expanded) ThakkuColors.MutedLavender else ThakkuColors.TitaniumSilver,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 12.5.sp,
+                        color = ThakkuColors.TextPrimary
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = ThakkuColors.TitaniumMuted,
+                        fontSize = 11.5.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!badge.isNullOrBlank()) {
+                ChronosStatusPill(
+                    text = badge,
+                    isHighlight = expanded
+                )
+            }
+
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = if (expanded) ThakkuColors.MutedLavender else ThakkuColors.TitaniumMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GlassDivider()
+                Spacer(modifier = Modifier.height(2.dp))
+                content()
+            }
+        }
+    }
+}
 
 @Composable
 fun ChronosPageHeader(
@@ -55,7 +192,7 @@ fun ChronosPageHeader(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = ThakkuColors.FrostedWhite,
+                    tint = ThakkuColors.TitaniumSilver,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -64,22 +201,20 @@ fun ChronosPageHeader(
         Column(modifier = Modifier.weight(1f)) {
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = ThakkuColors.SilverAccent,
+                    text = subtitle.uppercase(),
+                    style = ChronosTextStyles.dotStatusSubtitle.copy(
                         fontSize = 10.sp,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 1.6.sp,
+                        color = ThakkuColors.MutedLavender
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = ThakkuColors.TextPrimary,
-                    fontSize = 18.sp
+                text = title.uppercase(),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    color = ThakkuColors.TextPrimary
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -112,19 +247,17 @@ fun ChronosSectionHeader(
     ) {
         Text(
             text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
-                color = ThakkuColors.SilverAccent,
-                fontSize = 10.5.sp
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = 11.5.sp,
+                color = ThakkuColors.TitaniumMuted
             )
         )
         if (!trailingLabel.isNullOrBlank() && onTrailingClick != null) {
             Text(
                 text = trailingLabel,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = ThakkuColors.FrostedWhite,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ThakkuColors.MutedLavender,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
@@ -149,12 +282,12 @@ fun ChronosHubRow(
     modifier: Modifier = Modifier
 ) {
     GlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         isSelected = isHighlighted,
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 64.dp)
             .let { if (testTag != null) it.testTag(testTag) else it }
     ) {
         Row(
@@ -167,23 +300,33 @@ fun ChronosHubRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (isAlert) ThakkuColors.CoralRed.copy(alpha = 0.16f)
-                        else Color(0x22FFFFFF)
+                        when {
+                            isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.14f)
+                            isHighlighted -> ThakkuColors.MutedLavenderTint
+                            else -> ThakkuColors.BentoSurfaceElevated
+                        }
                     )
                     .border(
                         1.dp,
-                        if (isAlert) ThakkuColors.CoralRed.copy(alpha = 0.45f)
-                        else Color(0x33FFFFFF),
-                        CircleShape
+                        when {
+                            isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.45f)
+                            isHighlighted -> ThakkuColors.MutedLavenderBorder
+                            else -> ThakkuColors.BentoBorder
+                        },
+                        RoundedCornerShape(12.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = if (isAlert) ThakkuColors.CoralRed else ThakkuColors.FrostedWhite,
+                    tint = when {
+                        isAlert -> ThakkuColors.CoralRed
+                        isHighlighted -> ThakkuColors.MutedLavender
+                        else -> ThakkuColors.TitaniumSilver
+                    },
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -191,7 +334,7 @@ fun ChronosHubRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                     color = ThakkuColors.TextPrimary,
                     maxLines = 1,
@@ -201,7 +344,7 @@ fun ChronosHubRow(
                 Text(
                     text = subtitle,
                     fontSize = 11.5.sp,
-                    color = ThakkuColors.TextMuted,
+                    color = ThakkuColors.TitaniumMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 15.sp
@@ -219,7 +362,7 @@ fun ChronosHubRow(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = ThakkuColors.TextMuted,
+                tint = ThakkuColors.TitaniumMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -234,32 +377,32 @@ fun ChronosStatusPill(
     modifier: Modifier = Modifier
 ) {
     val bg = when {
-        isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.20f)
-        isHighlight -> Color(0x33FFFFFF)
-        else -> Color(0x1CFFFFFF)
+        isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.16f)
+        isHighlight -> ThakkuColors.MutedLavenderTint
+        else -> ThakkuColors.BentoSurfaceElevated
     }
     val border = when {
-        isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.55f)
-        isHighlight -> Color(0x66FFFFFF)
-        else -> Color(0x2EFFFFFF)
+        isAlert -> ThakkuColors.CoralRed.copy(alpha = 0.48f)
+        isHighlight -> ThakkuColors.MutedLavenderBorder
+        else -> ThakkuColors.BentoBorder
     }
     val fg = when {
         isAlert -> ThakkuColors.CoralRed
-        isHighlight -> ThakkuColors.FrostedWhite
-        else -> ThakkuColors.SilverAccent
+        isHighlight -> ThakkuColors.MutedLavender
+        else -> ThakkuColors.TitaniumSilver
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(50.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .border(1.dp, border, RoundedCornerShape(50.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1,
             softWrap = false
@@ -276,8 +419,9 @@ fun <T> ChronosSegmentedControl(
 ) {
     GlassSurface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        backgroundColor = ThakkuColors.GlassSurfaceDark
+        shape = RoundedCornerShape(16.dp),
+        backgroundColor = ThakkuColors.BentoSurface,
+        borderColor = ThakkuColors.BentoBorder
     ) {
         Row(
             modifier = Modifier
@@ -291,14 +435,14 @@ fun <T> ChronosSegmentedControl(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onSelect(key) }
-                        .background(if (isSelected) Color(0x33FFFFFF) else Color.Transparent)
+                        .background(if (isSelected) ThakkuColors.MutedLavenderTint else Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) Color(0x4DFFFFFF) else Color.Transparent,
-                            shape = RoundedCornerShape(16.dp)
+                            color = if (isSelected) ThakkuColors.MutedLavenderBorder else Color.Transparent,
+                            shape = RoundedCornerShape(12.dp)
                         )
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -314,19 +458,19 @@ fun <T> ChronosSegmentedControl(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) ThakkuColors.TextPrimary else ThakkuColors.TextMuted
+                            color = if (isSelected) ThakkuColors.MutedLavender else ThakkuColors.TitaniumMuted
                         )
                         if (badgeCount > 0) {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(ThakkuColors.CoralRed)
+                                    .background(ThakkuColors.MutedLavender)
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = if (badgeCount > 9) "9+" else "$badgeCount",
                                     fontSize = 9.sp,
-                                    color = Color.White,
+                                    color = ThakkuColors.AmoledBlack,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false
@@ -349,33 +493,28 @@ fun ChronosEmptyState(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    GlassCard(
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    BentoCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(24.dp)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = ThakkuColors.TextMuted,
-                modifier = Modifier.size(38.dp)
+                tint = ThakkuColors.TitaniumMuted,
+                modifier = Modifier.size(34.dp)
             )
             Text(
                 text = title,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
                 color = ThakkuColors.TextPrimary
             )
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = ThakkuColors.TextMuted,
+                color = ThakkuColors.TitaniumMuted,
                 lineHeight = 17.sp
             )
             if (!actionLabel.isNullOrBlank() && onAction != null) {
@@ -388,7 +527,7 @@ fun ChronosEmptyState(
                         text = actionLabel,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ThakkuColors.TextPrimary,
+                        color = ThakkuColors.MutedLavender,
                         maxLines = 1,
                         softWrap = false
                     )

@@ -114,17 +114,16 @@ fun BackgroundDiagnosticsScreen(
                         Column {
                             Text(
                                 text = "CHRONOS → SYSTEM",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = ThakkuColors.TextMuted,
-                                    letterSpacing = 1.4.sp,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = ThakkuColors.MutedLavender,
                                     fontSize = 10.sp
                                 )
                             )
                             Text(
-                                text = "Background Intelligence",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = ThakkuColors.TextPrimary,
-                                    fontWeight = FontWeight.Bold
+                                text = "BACKGROUND INTELLIGENCE",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 16.sp,
+                                    color = ThakkuColors.TextPrimary
                                 )
                             )
                         }

@@ -9,17 +9,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thakku.assistant.ui.theme.DotMatrixFontFamily
 import com.thakku.assistant.ui.theme.ThakkuColors
 
 @Composable
@@ -35,133 +41,113 @@ fun ThakkuTopBar(
     onOpenInstall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ThakkuColors.GlassSurface)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color(0x38FFFFFF),
-                        Color(0x18FFFFFF),
-                        Color(0x08FFFFFF)
-                    )
-                ),
-                shape = RoundedCornerShape(0.dp)
-            )
+            .background(ThakkuColors.AmoledBlack)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Mascot Branding with Frosted Halo
+            // Minimal CHRONOS Dot-Matrix Wordmark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable { onMoodClick() }
-                    .padding(vertical = 4.dp, horizontal = 4.dp)
+                    .padding(vertical = 4.dp, horizontal = 2.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(
-                                    Color(0x33FFFFFF),
-                                    Color(0x1417191D),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                        .border(1.dp, Color(0x3DFFFFFF), CircleShape)
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ThakkuColors.BentoSurface)
+                        .border(1.dp, ThakkuColors.BentoBorder, RoundedCornerShape(10.dp))
                 ) {
                     Icon(
                         imageVector = Icons.Default.HourglassBottom,
-                        contentDescription = "Chronos Celestial Engine",
-                        tint = ThakkuColors.FrostedWhite,
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = "CHRONOS",
+                        tint = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.MutedLavender,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = "CHRONOS",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.5.sp,
-                                color = ThakkuColors.TextPrimary
-                            )
+                            fontFamily = DotMatrixFontFamily,
+                            fontSize = 16.sp,
+                            letterSpacing = 2.4.sp,
+                            color = ThakkuColors.TextPrimary
                         )
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(if (isKillSwitchActive) ThakkuColors.CoralRed else Color.White)
+                                .background(
+                                    if (isKillSwitchActive) ThakkuColors.CoralRed
+                                    else ThakkuColors.MutedLavender
+                                )
                         )
                     }
                     Text(
-                        text = if (isKillSwitchActive) "OFFLINE • Emergency Stop" else "TEMPORAL INTELLIGENCE SYSTEM",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.TextMuted,
-                            fontSize = 9.5.sp,
-                            fontWeight = if (isKillSwitchActive) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = 0.8.sp
-                        )
+                        text = if (isKillSwitchActive) "HIBERNATING" else "AMOLED ENGINE",
+                        fontFamily = DotMatrixFontFamily,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.6.sp,
+                        color = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.TitaniumMuted
                     )
                 }
             }
 
-            // Top Action Controls
+            // Minimal Top Action Controls (48dp accessible touch targets)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Master Kill Switch Capsule
+                // Kill Switch Capsule
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isKillSwitchActive) ThakkuColors.CoralRed.copy(alpha = 0.20f) else Color(0x1F292C31),
+                    shape = RoundedCornerShape(50.dp),
+                    color = if (isKillSwitchActive) ThakkuColors.CoralRed.copy(alpha = 0.16f) else ThakkuColors.BentoSurface,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(50.dp))
+                        .testTag("top_kill_switch")
                         .clickable { onToggleKillSwitch() }
                         .border(
                             1.dp,
-                            if (isKillSwitchActive) ThakkuColors.CoralRed.copy(alpha = 0.5f) else Color(0x29FFFFFF),
-                            RoundedCornerShape(16.dp)
+                            if (isKillSwitchActive) ThakkuColors.CoralRed.copy(alpha = 0.5f) else ThakkuColors.BentoBorder,
+                            RoundedCornerShape(50.dp)
                         )
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.SilverAccent)
-                        )
                         Icon(
                             imageVector = Icons.Default.PowerSettingsNew,
                             contentDescription = "Master Kill Switch",
-                            tint = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.SilverAccent,
+                            tint = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.MutedLavender,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = if (isKillSwitchActive) "KILLED" else "ONLINE",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.TextPrimary,
-                                fontSize = 10.sp
-                            )
+                            text = if (isKillSwitchActive) "OFF" else "SYNC",
+                            fontFamily = DotMatrixFontFamily,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                            color = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.TitaniumSilver
                         )
                     }
                 }
@@ -169,56 +155,49 @@ fun ThakkuTopBar(
                 // Sound Mute Toggle
                 GlassIconButton(
                     onClick = onToggleMute,
-                    isActive = isMuted,
-                    modifier = Modifier.size(36.dp)
+                    isActive = !isMuted,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("top_mute_toggle")
                 ) {
                     Icon(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = "Sound Mute Toggle",
-                        tint = if (isMuted) ThakkuColors.TextMuted else ThakkuColors.SilverAccent,
+                        tint = if (isMuted) ThakkuColors.TextMuted else ThakkuColors.TitaniumSilver,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                // Phone Install Modal
-                GlassIconButton(
-                    onClick = onOpenInstall,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCode2,
-                        contentDescription = "Install on Phone",
-                        tint = ThakkuColors.TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Control Center Drawer Trigger
+                // Quick Control Center Drawer
                 GlassIconButton(
                     onClick = onOpenQuickSettings,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("top_quick_settings")
                 ) {
                     BadgedBox(
                         badge = {
                             if (pendingApprovalsCount > 0) {
                                 Badge(
-                                    containerColor = ThakkuColors.CoralRed,
-                                    contentColor = Color.White
+                                    containerColor = ThakkuColors.MutedLavender,
+                                    contentColor = ThakkuColors.AmoledBlack
                                 ) {
-                                    Text("$pendingApprovalsCount", fontSize = 9.sp)
+                                    Text("$pendingApprovalsCount", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     ) {
                         Icon(
                             imageVector = Icons.Default.Tune,
-                            contentDescription = "Control Center",
-                            tint = ThakkuColors.SilverAccent,
-                            modifier = Modifier.size(19.dp)
+                            contentDescription = "Quick Settings",
+                            tint = ThakkuColors.TitaniumSilver,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
         }
+
+        GlassDivider()
     }
 }

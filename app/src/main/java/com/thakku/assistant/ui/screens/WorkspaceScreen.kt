@@ -204,7 +204,7 @@ fun WorkspaceScreen(
             title = { Text("Add Contact for Auto-Reply") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Add a contact and specify custom AI instructions for Thakku when replying.", style = MaterialTheme.typography.bodySmall)
+                    Text("Add a contact and specify custom AI instructions for CHRONOS when replying.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = newContactName,
                         onValueChange = { newContactName = it },
@@ -263,7 +263,7 @@ fun WorkspaceScreen(
             title = { Text("Customize Tone for ${editingContactForTone?.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Set custom AI instructions or tone for Thakku when generating auto-replies for this contact:", style = MaterialTheme.typography.bodySmall)
+                    Text("Set custom AI instructions or tone for CHRONOS when generating auto-replies for this contact:", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = editedToneText,
                         onValueChange = { editedToneText = it },
@@ -304,7 +304,7 @@ fun WorkspaceScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Thakku introduces himself to your WhatsApp contacts as your personal assistant. Customize how your name appears to them in chats:",
+                        "CHRONOS introduces itself to your WhatsApp contacts as your personal assistant. Customize how your name appears to them in chats:",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -405,7 +405,7 @@ fun WorkspaceScreen(
                         value = ruleReply,
                         onValueChange = { ruleReply = it },
                         label = { Text("Automated Reply to Send") },
-                        placeholder = { Text("e.g. In library studying with Thakku, will call soon!") },
+                        placeholder = { Text("e.g. In library studying with CHRONOS, will call soon!") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2
                     )
@@ -1258,7 +1258,7 @@ fun WorkspaceScreen(
                                         ) {
                                             Text(
                                                 text = if (contact.isPersonalChatActive)
-                                                    "👤 In Personal Mode: Thakku is silent for user"
+                                                    "👤 In Personal Mode: CHRONOS is silent for user"
                                                 else
                                                     "🤖 In AI Bot Mode: Answers Q&A like ChatGPT/Gemini",
                                                 fontSize = 10.sp,
@@ -1545,10 +1545,10 @@ fun WorkspaceScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("How Thakku Works on WhatsApp:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = ThakkuColors.FrostedWhite)
-                                        Text("• 🤖 Toggled Contacts: Chat with Thakku as your personal assistant. They can ask ANY question (like ChatGPT/Gemini) and get answers in chat.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("• 👤 Personal Chat Handover: If they ask to speak/talk to you personally (\"pm me\", \"talk to him\"), Thakku replies: \"I am Thakku, his personal assistant. What do you want to communicate with him?\" and pauses AI replies.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("• 🤫 Silent in Personal Mode: When personal chat is active, Thakku takes NO ACTION so you can chat with them directly.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("How CHRONOS Works on WhatsApp:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = ThakkuColors.FrostedWhite)
+                                        Text("• 🤖 Toggled Contacts: Chat with CHRONOS as your personal assistant. They can ask ANY question (like ChatGPT/Gemini) and get answers in chat.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("• 👤 Personal Chat Handover: If they ask to speak/talk to you personally (\"pm me\", \"talk to him\"), CHRONOS replies as your personal assistant and pauses AI replies.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("• 🤫 Silent in Personal Mode: When personal chat is active, CHRONOS takes NO ACTION so you can chat with them directly.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("• 🚫 Untoggled Contacts: Receive nothing (completely muted).", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -1623,7 +1623,7 @@ fun WorkspaceScreen(
                                             Text(
                                                 when (ownerMode) {
                                                     com.thakku.assistant.workspace.OwnerMode.AVAILABLE -> "AVAILABLE: Bot paused across all chats"
-                                                    com.thakku.assistant.workspace.OwnerMode.AWAY -> "AWAY: Thakku active for enabled contacts"
+                                                    com.thakku.assistant.workspace.OwnerMode.AWAY -> "AWAY: CHRONOS active for enabled contacts"
                                                     com.thakku.assistant.workspace.OwnerMode.AUTO -> "AUTO: Active when idle (>2 min)"
                                                 },
                                                 fontSize = 10.sp,
@@ -1882,8 +1882,8 @@ fun WorkspaceScreen(
                                         color = if (hasNotificationAccess) ThakkuColors.FrostedWhite else MaterialTheme.colorScheme.error
                                     )
                                     Text(
-                                        text = if (hasNotificationAccess) "Thakku is reading incoming WhatsApp messages and replying directly via notification quick-reply actions."
-                                        else "Allow Thakku to read incoming WhatsApp notifications to send instant Gemini replies without opening WhatsApp.",
+                                        text = if (hasNotificationAccess) "CHRONOS is reading incoming WhatsApp messages and replying directly via notification quick-reply actions."
+                                        else "Allow CHRONOS to read incoming WhatsApp notifications to send instant Gemini replies without opening WhatsApp.",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2047,9 +2047,9 @@ fun WorkspaceScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = if (contact.isPersonalChatActive)
-                                                        "🤫 Thakku is silent: Owner is chatting personally"
+                                                        "🤫 CHRONOS is silent: Owner is chatting personally"
                                                     else
-                                                        "🤖 Thakku answers all Q&A like ChatGPT/Gemini",
+                                                        "🤖 CHRONOS answers all Q&A like ChatGPT/Gemini",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = if (contact.isPersonalChatActive) ThakkuColors.Charcoal else ThakkuColors.FrostedWhite
@@ -2067,7 +2067,7 @@ fun WorkspaceScreen(
                                                     FilledTonalButton(
                                                         onClick = {
                                                             contactsManager.setPersonalChatMode(contact.id, false)
-                                                            syncStatusBanner = "Resumed Thakku AI Assistant Bot for ${contact.name}!"
+                                                            syncStatusBanner = "Resumed CHRONOS AI Assistant Bot for ${contact.name}!"
                                                         },
                                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {
@@ -2077,7 +2077,7 @@ fun WorkspaceScreen(
                                                     OutlinedButton(
                                                         onClick = {
                                                             contactsManager.setPersonalChatMode(contact.id, true)
-                                                            syncStatusBanner = "Paused Thakku for ${contact.name}: Personal Chat Mode active."
+                                                            syncStatusBanner = "Paused CHRONOS for ${contact.name}: Personal Chat Mode active."
                                                         },
                                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {

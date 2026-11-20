@@ -1,6 +1,5 @@
 package com.thakku.assistant.ui.screens
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,43 +8,71 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thakku.assistant.background.BackgroundDiagnosticTracker
+import com.thakku.assistant.data.local.ApprovalEntity
 import com.thakku.assistant.data.local.ScheduleEntity
-import com.thakku.assistant.data.local.TaskEntity
+import com.thakku.assistant.gmail.GmailAuthStatus
 import com.thakku.assistant.schedule.ClockHandoffHelper
 import com.thakku.assistant.schedule.ScheduleManager
+import com.thakku.assistant.telegram.bot.BotConnectionState
+import com.thakku.assistant.telegram.bot.TelegramBotManager
+import com.thakku.assistant.telegram.personal.PersonalAuthState
+import com.thakku.assistant.telegram.personal.TelegramPersonalManager
 import com.thakku.assistant.ui.components.*
 import com.thakku.assistant.ui.screens.schedule.*
+import com.thakku.assistant.ui.theme.ChronosTextStyles
+import com.thakku.assistant.ui.theme.DotMatrixFontFamily
 import com.thakku.assistant.ui.theme.ThakkuColors
 import com.thakku.assistant.viewmodel.ThakkuViewModel
+import com.thakku.assistant.wake.ChronosWakeForegroundService
+import com.thakku.assistant.workspace.OwnerMode
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * TEMPORAL COMMAND CENTRE
- * The central home screen of CHRONOS, centered around the animated Mechanical Cosmic Hourglass.
+ * HUB 1: COMMAND (Home Dashboard)
+ *
+ * Structure:
+ * 1. Top Hero: Untouched Mechanical Cosmic Hourglass (`ChronosEngine`)
+ * 2. Temporal Readout: Dot-Matrix status subtitle (`CHRONOS • IN SYNCHRONY`) + large Dot-Matrix digital clock + active schedule line
+ * 3. Horizontal Pill Strip (Weather-Forecast style): Upcoming Android Clock synced slots & quick focus mode
+ * 4. 2x2 Modular Bento Grid (12dp spacing, #121316 matte cards, #24262D 1dp borders, 20dp corners):
+ *    - Card 1: UP NEXT & Approvals (inline Approve #B8A9E8 / Deny #24262D)
+ *    - Card 2: INTELLIGENCE & Channels Pulse (WhatsApp, Telegram, Gmail, SMS + Gemini readiness)
+ *    - Card 3: TIME VAULT Summary (memories, active reminders, completed tasks)
+ *    - Card 4: QUICK CONTROLS (Max 3 actions: Voice/Wake, Owner Mode, Diagnostics)
+ * 5. Bottom Command Input Pill ("How can I help you manage your time?" + Mic trigger)
  */
 @Composable
 fun TemporalCommandCentreScreen(
     viewModel: ThakkuViewModel,
     onNavigateToTab: (ThakkuTab) -> Unit,
+    onOpenSchedules: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -59,12 +86,20 @@ fun TemporalCommandCentreScreen(
     val schedules by viewModel.schedules.collectAsState()
     val tasks by viewModel.tasks.collectAsState()
     val reminders by viewModel.reminders.collectAsState()
+    val memories by viewModel.memories.collectAsState()
     val chatMessages by viewModel.chatMessages.collectAsState()
     val pendingApprovals by viewModel.pendingApprovals.collectAsState()
+    val ownerMode by viewModel.ownerMode.collectAsState()
+
+    val diagState by remember { BackgroundDiagnosticTracker.getInstance(context) }.state.collectAsState()
+    val botState by remember { TelegramBotManager.getInstance(context) }.connectionState.collectAsState()
+    val personalState by remember { TelegramPersonalManager.getInstance(context) }.authState.collectAsState()
+    val gmailStatus by viewModel.gmailManager.authStatus.collectAsState()
+    val isWakeRunning by ChronosWakeForegroundService.isRunning.collectAsState()
 
     var commandText by remember { mutableStateOf("") }
 
-    // Live Clock State (updates every second for celestial precision)
+    // Live 12-hour Dot-Matrix Clock readout
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -73,10 +108,22 @@ fun TemporalCommandCentreScreen(
         }
     }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    val dateFormat = remember { SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()) }
+    val clockFormat = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
 
-    // Dialog state holders from ViewModel
+    val activeSchedules = remember(schedules) {
+        schedules.filter { it.status != ScheduleManager.STATUS_CANCELLED }
+            .sortedWith(compareBy({ it.hour }, { it.minute }))
+    }
+    val nextSchedule = activeSchedules.firstOrNull()
+    val nextApproval = pendingApprovals.firstOrNull()
+    val activeRemindersCount = remember(reminders) { reminders.count { it.status == "active" } }
+    val completedTasksCount = remember(tasks) { tasks.count { it.status == "completed" } }
+    val latestChronosMessage = remember(chatMessages) {
+        chatMessages.lastOrNull { it.sender == "thakku" || it.sender == "chronos" }
+    }
+
+    // Major Update 05 Scheduling Dialogs (preserved completely intact)
     val activeReviewSchedule by viewModel.activeReviewSchedule.collectAsState()
     val pendingConfirmationSchedule by viewModel.pendingConfirmationSchedule.collectAsState()
     val fallbackSchedule by viewModel.fallbackSchedule.collectAsState()
@@ -89,7 +136,6 @@ fun TemporalCommandCentreScreen(
             onDismiss = { viewModel.dismissScheduleReview() }
         )
     }
-
     pendingConfirmationSchedule?.let { schedule ->
         ClockConfirmationDialog(
             schedule = schedule,
@@ -99,7 +145,6 @@ fun TemporalCommandCentreScreen(
             onDismiss = { viewModel.dismissPendingConfirmation() }
         )
     }
-
     fallbackSchedule?.let { schedule ->
         ScheduleDateFallbackDialog(
             schedule = schedule,
@@ -108,151 +153,757 @@ fun TemporalCommandCentreScreen(
             onCancel = { viewModel.dismissFallbackDialog() }
         )
     }
-
     honestCancelSchedule?.let { schedule ->
         HonestCancellationDialog(
             schedule = schedule,
-            onCancelHereAndOpenClock = { viewModel.confirmHonestCancel(schedule.id, openClock = true, activityContext = context) },
-            onCancelHereOnly = { viewModel.confirmHonestCancel(schedule.id, openClock = false, activityContext = context) },
+            onCancelHereAndOpenClock = {
+                viewModel.confirmHonestCancel(schedule.id, openClock = true, activityContext = context)
+            },
+            onCancelHereOnly = {
+                viewModel.confirmHonestCancel(schedule.id, openClock = false, activityContext = context)
+            },
             onDismiss = { viewModel.dismissHonestCancelDialog() }
         )
     }
 
+    val statusSubtitle = when {
+        isKillSwitchActive -> "CHRONOS • HIBERNATING"
+        engineState == EngineState.LISTENING -> "CHRONOS • LISTENING"
+        engineState == EngineState.PROCESSING -> "CHRONOS • PROCESSING"
+        engineState == EngineState.EXECUTING -> "CHRONOS • EXECUTING"
+        else -> "CHRONOS • IN SYNCHRONY"
+    }
+
+    val scheduleStatusLine = when {
+        nextSchedule != null -> {
+            val formattedTime = ClockHandoffHelper.formatTime(nextSchedule.hour, nextSchedule.minute)
+            "Next: ${nextSchedule.title} at $formattedTime • Android Clock Synced"
+        }
+        else -> "${dateFormat.format(Date(currentTimeMillis))} • Android Clock Ready"
+    }
+
     AtmosphericBackground(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("temporal_command_centre"),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 90.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .imePadding()
         ) {
-            // A. Main Engine Stage (~55-60% of visible viewport)
-            item(key = "engine_stage") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ChronosEngine(
-                        state = engineState,
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("temporal_command_centre"),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // 1. TOP HERO SECTION: Mechanical Cosmic Hourglass (UNTOUCHED)
+                item(key = "hero_hourglass") {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
+                            .widthIn(max = 360.dp)
+                            .padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ChronosEngine(
+                            state = engineState,
+                            modifier = Modifier.fillMaxWidth(0.84f)
+                        )
+                    }
+                }
+
+                // 2. TEMPORAL READOUT: Dot-Matrix Status + Digital Clock + Active Schedule Line
+                item(key = "temporal_readout") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("dot_matrix_clock_readout"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = statusSubtitle,
+                            style = ChronosTextStyles.dotStatusSubtitle.copy(
+                                color = if (isKillSwitchActive) ThakkuColors.CoralRed else ThakkuColors.MutedLavender
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = clockFormat.format(Date(currentTimeMillis)).uppercase(Locale.getDefault()),
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                color = ThakkuColors.TextPrimary
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = scheduleStatusLine,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = ThakkuColors.TitaniumMuted,
+                                fontSize = 12.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                // 3. HORIZONTAL PILL STRIP (Weather-Forecast Style)
+                item(key = "forecast_pill_strip") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("schedule_pill_strip"),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Quick Focus / Owner Mode Pill
+                        item(key = "pill_focus_mode") {
+                            ForecastStylePill(
+                                topLabel = "MODE",
+                                valueLabel = ownerMode.name,
+                                icon = when (ownerMode) {
+                                    OwnerMode.AUTO -> Icons.Default.AutoAwesome
+                                    OwnerMode.AVAILABLE -> Icons.Default.Person
+                                    OwnerMode.AWAY -> Icons.Default.Bedtime
+                                },
+                                isHighlighted = ownerMode == OwnerMode.AWAY,
+                                onClick = {
+                                    val next = when (ownerMode) {
+                                        OwnerMode.AUTO -> OwnerMode.AVAILABLE
+                                        OwnerMode.AVAILABLE -> OwnerMode.AWAY
+                                        OwnerMode.AWAY -> OwnerMode.AUTO
+                                    }
+                                    viewModel.ownerAvailabilityManager.setMode(next)
+                                }
+                            )
+                        }
+
+                        // Upcoming Android Clock synced schedules
+                        itemsIndexed(activeSchedules.take(6), key = { _, item -> item.id }) { index, schedule ->
+                            ForecastStylePill(
+                                topLabel = ClockHandoffHelper.formatTime(schedule.hour, schedule.minute),
+                                valueLabel = schedule.title,
+                                icon = Icons.Default.Alarm,
+                                isHighlighted = index == 0,
+                                onClick = {
+                                    if (schedule.status == ScheduleManager.STATUS_HANDED_OFF) {
+                                        viewModel.openPendingConfirmation(schedule)
+                                    } else {
+                                        viewModel.openScheduleReview(schedule)
+                                    }
+                                }
+                            )
+                        }
+
+                        // Open Full Schedule Hub Pill (Major Update 05)
+                        item(key = "pill_all_schedules") {
+                            ForecastStylePill(
+                                topLabel = "CLOCK",
+                                valueLabel = if (activeSchedules.isEmpty()) "+ Schedule" else "All (${activeSchedules.size})",
+                                icon = Icons.Default.AddAlarm,
+                                isHighlighted = activeSchedules.isEmpty(),
+                                testTag = "pill_open_schedules",
+                                onClick = onOpenSchedules
+                            )
+                        }
+                    }
+                }
+
+                // 4. 2x2 MODULAR BENTO GRID (12dp spacing, equal-weight matte dark cards)
+                item(key = "bento_grid_row_1") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // CARD 1 — UP NEXT & APPROVALS
+                        BentoUpNextCard(
+                            nextSchedule = nextSchedule,
+                            pendingApproval = nextApproval,
+                            onApprove = { viewModel.approveAction(it) },
+                            onDeny = { viewModel.rejectAction(it) },
+                            onOpenSchedules = onOpenSchedules,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+
+                        // CARD 2 — INTELLIGENCE & CHANNELS PULSE
+                        BentoIntelligencePulseCard(
+                            waActive = diagState.isNotificationAccessGranted && diagState.isListenerConnected && !isKillSwitchActive,
+                            tgActive = (botState == BotConnectionState.CONNECTED || personalState == PersonalAuthState.AUTHORIZED) && !isKillSwitchActive,
+                            gmailActive = gmailStatus == GmailAuthStatus.TOKEN_VALID,
+                            smsActive = viewModel.smsReminderEngine.hasReadOnlySmsPermissions() && !isKillSwitchActive,
+                            geminiReady = !isKillSwitchActive,
+                            onClick = { onNavigateToTab(ThakkuTab.CHANNELS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                }
+
+                item(key = "bento_grid_row_2") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // CARD 3 — TIME VAULT SUMMARY
+                        BentoTimeVaultCard(
+                            memoriesCount = memories.size,
+                            activeRemindersCount = activeRemindersCount,
+                            completedTasksCount = completedTasksCount,
+                            totalTasksCount = tasks.size,
+                            onClick = { onNavigateToTab(ThakkuTab.VAULT) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+
+                        // CARD 4 — QUICK CONTROLS (Max 3 Actions)
+                        BentoQuickControlsCard(
+                            isVoiceOrWakeActive = isVoiceActive || isWakeRunning,
+                            ownerMode = ownerMode,
+                            onToggleVoice = { viewModel.toggleVoiceInput() },
+                            onCycleOwnerMode = {
+                                val next = when (ownerMode) {
+                                    OwnerMode.AUTO -> OwnerMode.AVAILABLE
+                                    OwnerMode.AVAILABLE -> OwnerMode.AWAY
+                                    OwnerMode.AWAY -> OwnerMode.AUTO
+                                }
+                                viewModel.ownerAvailabilityManager.setMode(next)
+                            },
+                            onOpenDiagnostics = { viewModel.openBackgroundDiagnostics() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                }
+
+                // Subtle latest Gemini response card when owner has interacted
+                if (latestChronosMessage != null) {
+                    item(key = "latest_reply_preview") {
+                        BentoCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(ThakkuColors.MutedLavender)
+                                )
+                                Text(
+                                    text = "LATEST RESPONSE",
+                                    style = ChronosTextStyles.dotCardTitle.copy(color = ThakkuColors.MutedLavender)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = latestChronosMessage.text.replace("**", "").trim(),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = ThakkuColors.TitaniumSilver,
+                                    lineHeight = 18.sp
+                                ),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
-            // C. Wide Frosted Command Console
-            item(key = "command_console") {
-                TemporalCommandConsole(
-                    commandText = commandText,
-                    onCommandTextChange = { commandText = it },
-                    isVoiceActive = isVoiceActive,
-                    isProcessing = isProcessing,
-                    thinkingStep = thinkingStep,
-                    onToggleVoice = { viewModel.toggleVoiceInput() },
-                    onSubmitCommand = {
-                        if (commandText.isNotBlank()) {
-                            viewModel.sendUserMessage(commandText)
-                            commandText = ""
-                        }
+            // 5. PINNED BOTTOM COMMAND INPUT BAR (above 3-tab bottom bar)
+            CommandBottomInputBar(
+                commandText = commandText,
+                onCommandTextChange = { commandText = it },
+                isVoiceActive = isVoiceActive,
+                isProcessing = isProcessing,
+                thinkingStep = thinkingStep,
+                onToggleVoice = { viewModel.toggleVoiceInput() },
+                onSubmitCommand = {
+                    if (commandText.isNotBlank()) {
+                        viewModel.sendUserMessage(commandText)
+                        commandText = ""
                     }
-                )
-            }
-
-            // D. Temporal Dashboard Section Title
-            item(key = "dashboard_title") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "TEMPORAL DASHBOARD",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                            color = ThakkuColors.TextMuted,
-                            fontSize = 11.sp
-                        )
-                    )
-                    Text(
-                        text = "Live Telemetry",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = ThakkuColors.SilverAccent,
-                            fontSize = 10.sp
-                        )
-                    )
                 }
-            }
-
-            // D.1 Current Time & Date Panel
-            item(key = "panel_clock") {
-                CelestialClockPanel(
-                    timeString = timeFormat.format(Date(currentTimeMillis)),
-                    dateString = dateFormat.format(Date(currentTimeMillis)),
-                    timezoneId = TimeZone.getDefault().id
-                )
-            }
-
-            // D.2 Upcoming Smart Schedules Panel
-            item(key = "panel_schedules") {
-                UpcomingSchedulesPanel(
-                    schedules = schedules,
-                    onViewAllSchedules = { onNavigateToTab(ThakkuTab.SCHEDULES) },
-                    onScheduleClick = { schedule ->
-                        if (schedule.status == ScheduleManager.STATUS_HANDED_OFF) {
-                            viewModel.openPendingConfirmation(schedule)
-                        } else {
-                            viewModel.openScheduleReview(schedule)
-                        }
-                    }
-                )
-            }
-
-            // D.3 Today's Tasks & Completion Progress
-            item(key = "panel_tasks") {
-                TasksProgressPanel(
-                    tasks = tasks,
-                    pendingApprovalsCount = pendingApprovals.size,
-                    onViewTasks = { onNavigateToTab(ThakkuTab.TASKS) }
-                )
-            }
-
-            // D.4 Upcoming Reminders Panel
-            item(key = "panel_reminders") {
-                RemindersTelemetryPanel(
-                    reminders = reminders,
-                    onManageWorkspace = { onNavigateToTab(ThakkuTab.WORKSPACE) }
-                )
-            }
-
-            // D.5 Recent Assistant Activity Log
-            item(key = "panel_activity") {
-                RecentActivityLogPanel(
-                    recentMessages = chatMessages.takeLast(4)
-                )
-            }
-
-            // D.6 Core Service Status
-            item(key = "panel_services") {
-                CoreServiceStatusPanel(
-                    isKillSwitchActive = isKillSwitchActive,
-                    onOpenDiagnostics = { viewModel.openBackgroundDiagnostics() }
-                )
-            }
+            )
         }
     }
 }
 
-/**
- * Command Console Bar.
- */
 @Composable
-private fun TemporalCommandConsole(
+private fun ForecastStylePill(
+    topLabel: String,
+    valueLabel: String,
+    icon: ImageVector,
+    isHighlighted: Boolean,
+    testTag: String? = null,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(min = 96.dp, max = 148.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it }
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (isHighlighted) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurface)
+            .border(
+                width = 1.dp,
+                color = if (isHighlighted) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder,
+                shape = RoundedCornerShape(20.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = topLabel.uppercase(Locale.getDefault()),
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+                color = if (isHighlighted) ThakkuColors.MutedLavender else ThakkuColors.TitaniumMuted
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = valueLabel,
+            tint = if (isHighlighted) ThakkuColors.MutedLavender else ThakkuColors.TitaniumSilver,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = valueLabel,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = ThakkuColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BentoUpNextCard(
+    nextSchedule: ScheduleEntity?,
+    pendingApproval: ApprovalEntity?,
+    onApprove: (ApprovalEntity) -> Unit,
+    onDeny: (ApprovalEntity) -> Unit,
+    onOpenSchedules: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BentoCard(
+        modifier = modifier.testTag("bento_card_up_next"),
+        isHighlighted = pendingApproval != null,
+        onClick = if (pendingApproval == null) onOpenSchedules else null,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "UP NEXT",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = if (pendingApproval != null) ThakkuColors.MutedLavender else ThakkuColors.TitaniumMuted
+                )
+            )
+            Icon(
+                imageVector = if (pendingApproval != null) Icons.Default.VerifiedUser else Icons.Default.Alarm,
+                contentDescription = null,
+                tint = if (pendingApproval != null) ThakkuColors.MutedLavender else ThakkuColors.TitaniumMuted,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (pendingApproval != null) {
+            Text(
+                text = pendingApproval.actionTitle,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ThakkuColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 17.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = pendingApproval.consequence,
+                fontSize = 11.sp,
+                color = ThakkuColors.TitaniumMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 14.sp
+            )
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ThakkuColors.MutedLavender)
+                        .testTag("bento_inline_approve")
+                        .clickable { onApprove(pendingApproval) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Approve",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ThakkuColors.AmoledBlack,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ThakkuColors.SlateButton)
+                        .testTag("bento_inline_deny")
+                        .clickable { onDeny(pendingApproval) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Deny",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ThakkuColors.TitaniumSilver,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else if (nextSchedule != null) {
+            Text(
+                text = ClockHandoffHelper.formatTime(nextSchedule.hour, nextSchedule.minute),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = 22.sp,
+                    color = ThakkuColors.MutedLavender
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = nextSchedule.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ThakkuColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+            Spacer(modifier = Modifier.height(8.dp))
+            ChronosStatusPill(
+                text = if (nextSchedule.destinationType == ScheduleManager.DEST_CLOCK_APP) "Clock Synced" else "CHRONOS Alarm",
+                isHighlight = true
+            )
+        } else {
+            Text(
+                text = "Clear Queue",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ThakkuColors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "No pending approvals or upcoming alarms.",
+                fontSize = 11.5.sp,
+                color = ThakkuColors.TitaniumMuted,
+                lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+            Spacer(modifier = Modifier.height(8.dp))
+            ChronosStatusPill(text = "Open Clock Hub")
+        }
+    }
+}
+
+@Composable
+private fun BentoIntelligencePulseCard(
+    waActive: Boolean,
+    tgActive: Boolean,
+    gmailActive: Boolean,
+    smsActive: Boolean,
+    geminiReady: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BentoCard(
+        modifier = modifier.testTag("bento_card_intelligence"),
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "INTELLIGENCE",
+                style = MaterialTheme.typography.titleSmall.copy(color = ThakkuColors.TitaniumMuted)
+            )
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (geminiReady) ThakkuColors.MutedLavender else ThakkuColors.CoralRed)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChannelPulseRow("WhatsApp", waActive)
+            ChannelPulseRow("Telegram", tgActive)
+            ChannelPulseRow("Gmail", gmailActive)
+            ChannelPulseRow("SMS Shield", smsActive)
+        }
+
+        Spacer(modifier = Modifier.weight(1f, fill = true))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = if (geminiReady) "Gemini Ready" else "Agent Paused",
+            fontFamily = DotMatrixFontFamily,
+            fontSize = 10.sp,
+            letterSpacing = 1.sp,
+            color = if (geminiReady) ThakkuColors.MutedLavender else ThakkuColors.CoralRed
+        )
+    }
+}
+
+@Composable
+private fun ChannelPulseRow(label: String, isActive: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            color = ThakkuColors.TitaniumSilver,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50.dp))
+                .background(if (isActive) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurfaceElevated)
+                .border(
+                    width = 1.dp,
+                    color = if (isActive) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder,
+                    shape = RoundedCornerShape(50.dp)
+                )
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = if (isActive) "LIVE" else "IDLE",
+                fontFamily = DotMatrixFontFamily,
+                fontSize = 8.5.sp,
+                letterSpacing = 0.8.sp,
+                color = if (isActive) ThakkuColors.MutedLavender else ThakkuColors.TextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoTimeVaultCard(
+    memoriesCount: Int,
+    activeRemindersCount: Int,
+    completedTasksCount: Int,
+    totalTasksCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progress = if (totalTasksCount > 0) {
+        (completedTasksCount.toFloat() / totalTasksCount.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    BentoCard(
+        modifier = modifier.testTag("bento_card_time_vault"),
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "TIME VAULT",
+                style = MaterialTheme.typography.titleSmall.copy(color = ThakkuColors.TitaniumMuted)
+            )
+            Icon(
+                imageVector = Icons.Default.Inventory2,
+                contentDescription = null,
+                tint = ThakkuColors.TitaniumMuted,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            VaultMetricMini(value = "$memoriesCount", label = "Memories")
+            VaultMetricMini(value = "$activeRemindersCount", label = "Reminders")
+            VaultMetricMini(value = "$completedTasksCount", label = "Done")
+        }
+
+        Spacer(modifier = Modifier.weight(1f, fill = true))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = ThakkuColors.MutedLavender,
+            trackColor = ThakkuColors.BentoBorder
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = if (totalTasksCount > 0) "$completedTasksCount/$totalTasksCount tasks completed" else "Isolated owner vault",
+            fontSize = 10.5.sp,
+            color = ThakkuColors.TitaniumMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun VaultMetricMini(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.displaySmall.copy(color = ThakkuColors.TextPrimary)
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            color = ThakkuColors.TitaniumMuted
+        )
+    }
+}
+
+@Composable
+private fun BentoQuickControlsCard(
+    isVoiceOrWakeActive: Boolean,
+    ownerMode: OwnerMode,
+    onToggleVoice: () -> Unit,
+    onCycleOwnerMode: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BentoCard(
+        modifier = modifier.testTag("bento_card_quick_controls"),
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Text(
+            text = "CONTROLS",
+            style = MaterialTheme.typography.titleSmall.copy(color = ThakkuColors.TitaniumMuted)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            QuickControlRowButton(
+                label = if (isVoiceOrWakeActive) "Voice: Active" else "Voice / Wake",
+                icon = if (isVoiceOrWakeActive) Icons.Default.Mic else Icons.Default.MicNone,
+                isActive = isVoiceOrWakeActive,
+                testTag = "quick_ctrl_voice",
+                onClick = onToggleVoice
+            )
+            QuickControlRowButton(
+                label = "Mode: ${ownerMode.name}",
+                icon = Icons.Default.PersonOutline,
+                isActive = ownerMode == OwnerMode.AWAY,
+                testTag = "quick_ctrl_mode",
+                onClick = onCycleOwnerMode
+            )
+            QuickControlRowButton(
+                label = "Diagnostics",
+                icon = Icons.Default.MonitorHeart,
+                isActive = false,
+                testTag = "quick_ctrl_diagnostics",
+                onClick = onOpenDiagnostics
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickControlRowButton(
+    label: String,
+    icon: ImageVector,
+    isActive: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isActive) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurfaceElevated)
+            .border(
+                1.dp,
+                if (isActive) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder,
+                RoundedCornerShape(10.dp)
+            )
+            .testTag(testTag)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (isActive) ThakkuColors.MutedLavender else ThakkuColors.TitaniumSilver,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (isActive) ThakkuColors.MutedLavender else ThakkuColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CommandBottomInputBar(
     commandText: String,
     onCommandTextChange: (String) -> Unit,
     isVoiceActive: Boolean,
@@ -264,577 +915,99 @@ private fun TemporalCommandConsole(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .background(ThakkuColors.AmoledBlack)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Processing Step Indicator
         AnimatedVisibility(
             visible = isProcessing || thinkingStep != null,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x22FFFFFF))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(12.dp),
-                        color = Color.White,
-                        strokeWidth = 1.5.dp
-                    )
-                    Text(
-                        text = thinkingStep ?: "Chronos is analyzing temporal sequence...",
-                        fontSize = 11.sp,
-                        color = ThakkuColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        // Frosted Glass Console Input Dock
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            backgroundColor = ThakkuColors.GlassSurfaceDark,
-            borderColor = Color(0x3DFFFFFF)
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ThakkuColors.MutedLavenderTint)
+                    .border(1.dp, ThakkuColors.MutedLavenderBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Voice Microphone Trigger
-                GlassIconButton(
-                    onClick = onToggleVoice,
-                    isActive = isVoiceActive,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("temporal_mic_button")
-                ) {
-                    Icon(
-                        imageVector = if (isVoiceActive) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = "Microphone",
-                        tint = if (isVoiceActive) ThakkuColors.CoralRed else Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Command Console Input
-                GlassTextField(
-                    value = commandText,
-                    onValueChange = onCommandTextChange,
-                    placeholder = "Enter temporal command or ask Chronos...",
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("temporal_command_input"),
-                    shape = RoundedCornerShape(16.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    color = ThakkuColors.MutedLavender,
+                    strokeWidth = 1.6.dp
                 )
-
-                // Dispatch Command Button
-                val canSubmit = commandText.isNotBlank() && !isProcessing
-                GlassIconButton(
-                    onClick = onSubmitCommand,
-                    isActive = canSubmit,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("temporal_send_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowForward,
-                        contentDescription = "Execute Command",
-                        tint = if (canSubmit) Color.White else ThakkuColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Text(
+                    text = thinkingStep ?: "CHRONOS is analyzing your request...",
+                    fontSize = 11.5.sp,
+                    color = ThakkuColors.MutedLavender,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
-    }
-}
 
-/**
- * D.1 Celestial Clock Panel.
- */
-@Composable
-private fun CelestialClockPanel(
-    timeString: String,
-    dateString: String,
-    timezoneId: String
-) {
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .clip(RoundedCornerShape(28.dp))
+                .background(ThakkuColors.BentoSurface)
+                .border(1.dp, ThakkuColors.BentoBorder, RoundedCornerShape(28.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column {
-                Text(
-                    text = timeString,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    color = ThakkuColors.TextPrimary
-                )
-                Text(
-                    text = dateString,
-                    fontSize = 11.5.sp,
-                    color = ThakkuColors.TextMuted
+            GlassIconButton(
+                onClick = onToggleVoice,
+                isActive = isVoiceActive,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("temporal_mic_button")
+            ) {
+                Icon(
+                    imageVector = if (isVoiceActive) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = "Voice Command",
+                    tint = if (isVoiceActive) ThakkuColors.CoralRed else ThakkuColors.MutedLavender,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
+            GlassTextField(
+                value = commandText,
+                onValueChange = onCommandTextChange,
+                placeholder = "How can I help you manage your time?",
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("temporal_command_input"),
+                shape = RoundedCornerShape(20.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmitCommand() })
+            )
+
+            val canSubmit = commandText.isNotBlank() && !isProcessing
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x22FFFFFF))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Default.Public, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(12.dp))
-                    Text(timezoneId, fontSize = 10.sp, color = ThakkuColors.SilverAccent, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-    }
-}
-
-/**
- * D.2 Upcoming Smart Schedules Panel.
- */
-@Composable
-private fun UpcomingSchedulesPanel(
-    schedules: List<ScheduleEntity>,
-    onViewAllSchedules: () -> Unit,
-    onScheduleClick: (ScheduleEntity) -> Unit
-) {
-    val activeSchedules = schedules.filter { it.status != ScheduleManager.STATUS_CANCELLED }.take(3)
-
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.Alarm, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Upcoming Schedules",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = ThakkuColors.TextPrimary
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (canSubmit) ThakkuColors.MutedLavender else ThakkuColors.BentoSurfaceElevated)
+                    .border(
+                        1.dp,
+                        if (canSubmit) ThakkuColors.MutedLavender else ThakkuColors.BentoBorder,
+                        CircleShape
                     )
-                }
-
-                Text(
-                    text = "View Hub (${schedules.size})",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ThakkuColors.SilverAccent,
-                    modifier = Modifier.clickable { onViewAllSchedules() }
-                )
-            }
-
-            if (activeSchedules.isEmpty()) {
-                Text(
-                    text = "No schedules active. Tap 'Schedules' in bottom dock to set an alarm in Android Clock.",
-                    fontSize = 11.5.sp,
-                    color = ThakkuColors.TextMuted
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    activeSchedules.forEach { schedule ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x18FFFFFF))
-                                .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(12.dp))
-                                .clickable { onScheduleClick(schedule) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = schedule.title,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThakkuColors.TextPrimary
-                                )
-                                Text(
-                                    text = "${ClockHandoffHelper.formatTime(schedule.hour, schedule.minute)} • ${ClockHandoffHelper.formatRepeatDays(schedule.repeatDays)}",
-                                    fontSize = 10.5.sp,
-                                    color = ThakkuColors.TextMuted
-                                )
-                            }
-
-                            StatusBadge(status = schedule.status)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * D.3 Today's Tasks & Execution Progress.
- */
-@Composable
-private fun TasksProgressPanel(
-    tasks: List<TaskEntity>,
-    pendingApprovalsCount: Int,
-    onViewTasks: () -> Unit
-) {
-    val completedCount = tasks.count { it.status == "completed" }
-    val totalCount = tasks.size.coerceAtLeast(1)
-    val progressPercent = (completedCount * 100) / totalCount
-
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .testTag("temporal_send_button")
+                    .clickable(enabled = canSubmit, onClick = onSubmitCommand),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.Checklist, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Autonomous Tasks",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = ThakkuColors.TextPrimary
-                    )
-                }
-
-                Text(
-                    text = "Manage ($completedCount/$totalCount)",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ThakkuColors.SilverAccent,
-                    modifier = Modifier.clickable { onViewTasks() }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Send Command",
+                    tint = if (canSubmit) ThakkuColors.AmoledBlack else ThakkuColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-
-            // Progress Bar
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LinearProgressIndicator(
-                    progress = { completedCount.toFloat() / totalCount.toFloat() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = Color.White,
-                    trackColor = Color(0x33FFFFFF),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("$progressPercent% Goals Completed", fontSize = 10.sp, color = ThakkuColors.TextMuted)
-                    if (pendingApprovalsCount > 0) {
-                        Text(
-                            "$pendingApprovalsCount Approvals Waiting",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ThakkuColors.CoralRed
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * D.4 Upcoming Reminders Panel.
- */
-@Composable
-private fun RemindersTelemetryPanel(
-    reminders: List<com.thakku.assistant.data.local.ReminderEntity>,
-    onManageWorkspace: () -> Unit
-) {
-    val activeReminders = reminders.filter { it.status == "active" }.take(2)
-
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.NotificationsNone, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Active Reminders",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = ThakkuColors.TextPrimary
-                    )
-                }
-
-                Text(
-                    text = "Workspace",
-                    fontSize = 11.sp,
-                    color = ThakkuColors.SilverAccent,
-                    modifier = Modifier.clickable { onManageWorkspace() }
-                )
-            }
-
-            if (activeReminders.isEmpty()) {
-                Text(
-                    text = "No active reminders scheduled.",
-                    fontSize = 11.sp,
-                    color = ThakkuColors.TextMuted
-                )
-            } else {
-                activeReminders.forEach { r ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "• ${r.description}",
-                            fontSize = 11.5.sp,
-                            color = ThakkuColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "For ${r.requestingContact}",
-                            fontSize = 10.sp,
-                            color = ThakkuColors.TextMuted
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * D.5 Recent Assistant Activity Log.
- */
-@Composable
-private fun RecentActivityLogPanel(
-    recentMessages: List<com.thakku.assistant.data.local.ChatMessageEntity>
-) {
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.History, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(16.dp))
-                Text(
-                    text = "Chronos Activity Stream",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = ThakkuColors.TextPrimary
-                )
-            }
-
-            if (recentMessages.isEmpty()) {
-                Text(
-                    text = "Awaiting command executions.",
-                    fontSize = 11.sp,
-                    color = ThakkuColors.TextMuted
-                )
-            } else {
-                recentMessages.forEach { msg ->
-                    val isChronos = msg.sender == "thakku" || msg.sender == "chronos"
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (isChronos) "CHRONOS:" else "USER:",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isChronos) ThakkuColors.FrostedWhite else ThakkuColors.TextMuted
-                        )
-                        Text(
-                            text = msg.text.replace("**", "").replace("\n", " "),
-                            fontSize = 11.sp,
-                            color = ThakkuColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * D.6 Core Service Status.
- */
-@Composable
-private fun CoreServiceStatusPanel(
-    isKillSwitchActive: Boolean,
-    onOpenDiagnostics: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val diagState by com.thakku.assistant.background.BackgroundDiagnosticTracker.getInstance(context).state.collectAsState()
-    val isWakeRunning by com.thakku.assistant.wake.ChronosWakeForegroundService.isRunning.collectAsState()
-
-    val waStatus = when {
-        isKillSwitchActive -> "OFFLINE"
-        !diagState.isNotificationAccessGranted -> "NO_ACCESS"
-        diagState.isListenerConnected -> "LISTENING"
-        else -> "REBIND"
-    }
-    val tgStatus = when {
-        isKillSwitchActive -> "OFFLINE"
-        diagState.botUpdateMode == "LONG_POLLING" || diagState.botUpdateMode == "WORKMANAGER_CATCHUP" -> "POLLING"
-        diagState.botUpdateMode == "WEBHOOK_ACTIVE" -> "WEBHOOK"
-        diagState.tdlibAuthState == "READY" || diagState.tdlibAuthState == "AUTHORIZED" -> "TDLIB"
-        else -> "STANDBY"
-    }
-    val wakeStatus = when {
-        isKillSwitchActive -> "OFFLINE"
-        isWakeRunning -> "LISTENING"
-        else -> "MANUAL"
-    }
-
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .clickable { onOpenDiagnostics() },
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "System Telemetry & Engine Services",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = ThakkuColors.TextPrimary
-                )
-                Text(
-                    text = "Inspect →",
-                    fontSize = 10.5.sp,
-                    color = ThakkuColors.SilverAccent
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                ServicePill("WhatsApp", waStatus)
-                ServicePill("Telegram", tgStatus)
-                ServicePill("Wake Engine", wakeStatus)
-                ServicePill("ClockSync", "ACTIVE")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServicePill(name: String, status: String) {
-    val isAlert = status == "OFFLINE" || status == "NO_ACCESS" || status == "WEBHOOK"
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0x18FFFFFF))
-            .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(name, fontSize = 8.5.sp, color = ThakkuColors.TextMuted)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = status,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isAlert) ThakkuColors.CoralRed else ThakkuColors.FrostedWhite
-            )
         }
     }
 }

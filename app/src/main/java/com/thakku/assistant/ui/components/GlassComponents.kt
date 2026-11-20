@@ -1,7 +1,6 @@
 package com.thakku.assistant.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,14 +10,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -26,14 +25,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thakku.assistant.ui.theme.GeometricSansFontFamily
 import com.thakku.assistant.ui.theme.ThakkuColors
 
 /**
- * Atmospheric background that casts soft diffused white/silver ambient lighting over a pure black canvas.
- * Creates physical depth beneath translucent frosted glass elements.
+ * Pure AMOLED Pitch-Black (#000000) background container.
+ * Eliminates all neon halos and disco gradients for OLED battery efficiency on CMF Phone 1.
  */
 @Composable
 fun AtmosphericBackground(
@@ -43,76 +44,26 @@ fun AtmosphericBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ThakkuColors.DeepBlack)
+            .background(ThakkuColors.AmoledBlack)
     ) {
-        // Atmospheric diffused light canvas (Smoky white/silver illumination)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val width = size.width
-            val height = size.height
-
-            // Top-center soft diffused frosted-white ambient halo
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0x18FFFFFF),
-                        Color(0x08FFFFFF),
-                        Color(0x02FFFFFF),
-                        Color.Transparent
-                    ),
-                    center = Offset(width * 0.5f, height * 0.12f),
-                    radius = width * 0.70f
-                )
-            )
-
-            // Bottom-right subtle smoky silver reflection
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0x12FFFFFF),
-                        Color(0x05FFFFFF),
-                        Color.Transparent
-                    ),
-                    center = Offset(width * 0.88f, height * 0.85f),
-                    radius = width * 0.55f
-                )
-            )
-
-            // Mid-left subtle diffused ambient light
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0x0EFFFFFF),
-                        Color(0x03FFFFFF),
-                        Color.Transparent
-                    ),
-                    center = Offset(width * 0.12f, height * 0.50f),
-                    radius = width * 0.45f
-                )
-            )
-        }
-
         content()
     }
 }
 
 /**
- * Base translucent frosted-glass container with specular highlights and customizable shape.
+ * Matte dark charcoal Bento surface (#121316) with 20dp rounded corners and subtle 1dp hairline border (#24262D).
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(20.dp),
-    backgroundColor: Color = ThakkuColors.GlassSurface,
+    backgroundColor: Color = ThakkuColors.BentoSurface,
     borderColor: Color? = null,
     borderBrush: Brush? = null,
     borderWidth: Dp = 1.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val finalBorderBrush = borderBrush ?: if (borderColor != null) {
-        SolidColor(borderColor)
-    } else {
-        ThakkuColors.SpecularGlassBorderBrush
-    }
+    val finalBorderBrush = borderBrush ?: SolidColor(borderColor ?: ThakkuColors.BentoBorder)
 
     Box(
         modifier = modifier
@@ -125,7 +76,8 @@ fun GlassSurface(
 }
 
 /**
- * Premium frosted-glass card with optional interactive state and glowing borders.
+ * Modular Bento Card (#121316) with 1dp hairline border (#24262D), zero drop-shadow clutter,
+ * and muted lavender selection highlight (#1F1B2E tint + #B8A9E8 hairline).
  */
 @Composable
 fun GlassCard(
@@ -133,21 +85,11 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(20.dp),
     isSelected: Boolean = false,
     onClick: (() -> Unit)? = null,
-    backgroundColor: Color = if (isSelected) ThakkuColors.GlassCardActive else ThakkuColors.GlassCard,
+    backgroundColor: Color = if (isSelected) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurface,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val animatedBg by animateColorAsState(targetValue = backgroundColor, label = "glassCardBg")
-    val cardBrush = if (isSelected) {
-        Brush.linearGradient(
-            listOf(
-                Color(0x80FFFFFF),
-                Color(0x40FFFFFF),
-                Color(0x1AFFFFFF)
-            )
-        )
-    } else {
-        ThakkuColors.SpecularGlassBorderBrush
-    }
+    val animatedBg by animateColorAsState(targetValue = backgroundColor, label = "bentoCardBg")
+    val borderCol = if (isSelected) ThakkuColors.MutedLavenderBorder else ThakkuColors.BentoBorder
 
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(onClick = onClick)
@@ -161,8 +103,8 @@ fun GlassCard(
             .then(clickableModifier)
             .background(animatedBg)
             .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                brush = cardBrush,
+                width = 1.dp,
+                color = borderCol,
                 shape = shape
             )
     ) {
@@ -171,7 +113,9 @@ fun GlassCard(
 }
 
 /**
- * Translucent frosted glass button with subtle silver/white accent and specular edges.
+ * Clean matte Bento button:
+ * - Primary: Muted Lavender tint (#1F1B2E) with crisp lavender border (#B8A9E8) and legible text
+ * - Secondary: Matte Slate (#24262D) with titanium border
  */
 @Composable
 fun GlassButton(
@@ -179,40 +123,30 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isPrimary: Boolean = true,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val containerColor = if (isPrimary) {
-        if (enabled) Color(0x33FFFFFF) else Color(0x14FFFFFF)
+        if (enabled) ThakkuColors.MutedLavenderTint else Color(0xFF15141C)
     } else {
-        if (enabled) Color(0x1AFFFFFF) else Color(0x08FFFFFF)
+        if (enabled) ThakkuColors.SlateButton else Color(0xFF16171C)
     }
 
-    val borderBrush = if (isPrimary) {
-        Brush.linearGradient(
-            listOf(
-                Color(0x80FFFFFF),
-                Color(0x40FFFFFF),
-                Color(0x20FFFFFF)
-            )
-        )
+    val borderColor = if (isPrimary) {
+        if (enabled) ThakkuColors.MutedLavender.copy(alpha = 0.65f) else ThakkuColors.BentoBorder
     } else {
-        Brush.linearGradient(
-            listOf(
-                Color(0x33FFFFFF),
-                Color(0x10FFFFFF)
-            )
-        )
+        if (enabled) ThakkuColors.BentoBorder else ThakkuColors.BentoBorderSubtle
     }
 
     Surface(
         modifier = modifier
+            .heightIn(min = 44.dp)
             .clip(shape)
             .clickable(
                 enabled = enabled,
                 onClick = onClick
             )
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
+            .border(width = 1.dp, color = borderColor, shape = shape),
         color = containerColor,
         shape = shape
     ) {
@@ -226,7 +160,7 @@ fun GlassButton(
 }
 
 /**
- * Frosted icon button with translucent glass background and crisp icon tint.
+ * Matte Bento Icon Button with 48dp accessible touch target option and muted lavender active state.
  */
 @Composable
 fun GlassIconButton(
@@ -236,12 +170,8 @@ fun GlassIconButton(
     isActive: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val bgColor = if (isActive) Color(0x40FFFFFF) else Color(0x1F292C31)
-    val borderBrush = if (isActive) {
-        SolidColor(Color.White)
-    } else {
-        Brush.linearGradient(listOf(Color(0x33FFFFFF), Color(0x10FFFFFF)))
-    }
+    val bgColor = if (isActive) ThakkuColors.MutedLavenderTint else ThakkuColors.BentoSurfaceElevated
+    val borderColor = if (isActive) ThakkuColors.MutedLavender else ThakkuColors.BentoBorder
 
     Box(
         modifier = modifier
@@ -249,7 +179,7 @@ fun GlassIconButton(
             .clip(shape)
             .clickable(onClick = onClick)
             .background(bgColor)
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
+            .border(width = 1.dp, color = borderColor, shape = shape),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -257,7 +187,8 @@ fun GlassIconButton(
 }
 
 /**
- * Frosted glass text field with sleek specular borders and glowing focus states.
+ * Clean geometric text input field on matte charcoal (#121316) with 1dp hairline border (#24262D)
+ * and Muted Lavender cursor.
  */
 @Composable
 fun GlassTextField(
@@ -268,7 +199,7 @@ fun GlassTextField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     singleLine: Boolean = true,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None
@@ -276,19 +207,13 @@ fun GlassTextField(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(ThakkuColors.GlassCard)
+            .background(ThakkuColors.BentoSurfaceElevated)
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color(0x4DFFFFFF),
-                        Color(0x20FFFFFF),
-                        Color(0x10FFFFFF)
-                    )
-                ),
+                color = ThakkuColors.BentoBorder,
                 shape = shape
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -304,6 +229,7 @@ fun GlassTextField(
                     Text(
                         text = placeholder,
                         style = TextStyle(
+                            fontFamily = GeometricSansFontFamily,
                             color = ThakkuColors.TextMuted,
                             fontSize = 14.sp
                         )
@@ -315,10 +241,11 @@ fun GlassTextField(
                     onValueChange = onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(
+                        fontFamily = GeometricSansFontFamily,
                         color = ThakkuColors.TextPrimary,
                         fontSize = 14.sp
                     ),
-                    cursorBrush = SolidColor(Color.White),
+                    cursorBrush = SolidColor(ThakkuColors.MutedLavender),
                     singleLine = singleLine,
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
@@ -335,12 +262,12 @@ fun GlassTextField(
 }
 
 /**
- * Pill-shaped glass status badge with glowing silver/white accent dot.
+ * Matte status pill badge with understated accent indicator dot.
  */
 @Composable
 fun GlassBadge(
     text: String,
-    color: Color = ThakkuColors.SilverAccent,
+    color: Color = ThakkuColors.MutedLavender,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null
 ) {
@@ -349,7 +276,7 @@ fun GlassBadge(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = modifier
             .clip(RoundedCornerShape(50.dp))
-            .background(color.copy(alpha = 0.15f))
+            .background(color.copy(alpha = 0.14f))
             .border(
                 width = 1.dp,
                 color = color.copy(alpha = 0.35f),
@@ -374,6 +301,7 @@ fun GlassBadge(
         Text(
             text = text,
             style = TextStyle(
+                fontFamily = GeometricSansFontFamily,
                 color = ThakkuColors.TextPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
@@ -383,20 +311,12 @@ fun GlassBadge(
 }
 
 /**
- * Sleek translucent gradient line divider that softly dissolves towards its edges.
+ * Clean 1dp hairline divider (#24262D).
  */
 @Composable
 fun GlassDivider(
     modifier: Modifier = Modifier,
-    brush: Brush = Brush.horizontalGradient(
-        listOf(
-            Color.Transparent,
-            Color(0x26FFFFFF),
-            Color(0x4DFFFFFF),
-            Color(0x26FFFFFF),
-            Color.Transparent
-        )
-    )
+    brush: Brush = SolidColor(ThakkuColors.BentoBorder)
 ) {
     Box(
         modifier = modifier

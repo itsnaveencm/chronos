@@ -4,87 +4,104 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 /**
- * THAKKU Monochrome Frosted Glass Color System
- * Pure black canvas (#020304) + smoky charcoal/grey glass (#17191D, #292C31) + translucent frosted white highlights
+ * CHRONOS AMOLED Dot-Matrix & Muted Lavender Bento Color System
+ *
+ * - True AMOLED Pitch Black background (#000000) for OLED battery efficiency on CMF Phone 1
+ * - Matte Dark Charcoal Bento Surfaces (#121316) with 1dp hairline borders (#24262D)
+ * - Muted Soft Lavender primary accent (#B8A9E8) with subtle translucent tint (#1F1B2E)
+ * - Brushed Titanium Silver secondary accent (#D1D5DB / #9CA3AF)
+ * - Zero neon glows, zero drop-shadow clutter, zero disco gradients
  */
 object ThakkuColors {
-    // Pure Black Canvas & Atmospheric Backgrounds
-    val DeepBlack = Color(0xFF020304)       // Primary pure black background
-    val SecondaryBackground = Color(0xFF08090B) // Secondary subtle background
-    val DeepBlackAlt = Color(0xFF060709)    // Alternate dark backdrop
-    val SmokyDark = Color(0xFF0C0E11)       // Subtle elevated dark tone
-    val Charcoal = Color(0xFF121418)        // Deep charcoal tone
-    val CharcoalLight = Color(0xFF1E2126)   // Secondary dark tone
+    // Primary AMOLED & Bento Surfaces
+    val AmoledBlack = Color(0xFF000000)         // True pitch black background
+    val BentoSurface = Color(0xFF121316)        // Matte dark charcoal card surface
+    val BentoSurfaceElevated = Color(0xFF181A20)// Slightly elevated matte modal/input surface
+    val BentoBorder = Color(0xFF24262D)         // Subtle 1dp hairline border
+    val BentoBorderSubtle = Color(0xFF1C1E24)   // Ultra-subtle divider border
 
-    // Monochrome Glass Tints
-    val DarkGlass = Color(0xFF17191D)       // Approved dark glass (#17191D)
-    val MediumGlass = Color(0xFF292C31)     // Approved medium glass (#292C31)
+    // Primary Accent: Muted Soft Lavender
+    val MutedLavender = Color(0xFFB8A9E8)       // Active pills, active tab indicator, progress bars, primary approve buttons
+    val MutedLavenderTint = Color(0xFF1F1B2E)   // Selected pill & active tab background tint
+    val MutedLavenderBorder = Color(0x66B8A9E8) // Soft lavender hairline highlight
 
-    // Frosted Glass Surfaces (Translucent layered depth)
-    val GlassSurface = Color(0xCC17191D)        // Base glass surface (80% opacity #17191D)
-    val GlassSurfaceHover = Color(0xE622262D)   // Interactive active surface (90% opacity)
-    val GlassSurfaceDark = Color(0xF2101215)    // High-contrast deep glass (95% opacity)
-    val GlassCard = Color(0xB31C1E23)           // Card glass surface (70% opacity)
-    val GlassCardActive = Color(0xD9292C31)     // Selected card glass (85% opacity #292C31)
-    val GlassOverlay = Color(0xB3020304)        // Dimming overlay behind modals
-    val GlassSpecular = Color(0x4DFFFFFF)       // Specular edge highlight (30% white)
-    val GlassBorder = Color(0x29FFFFFF)         // Subtle translucent white glass border (16%)
-    val GlassBorderFaint = Color(0x14FFFFFF)    // Faint white glass border (8%)
-    val GlassBorderStrong = Color(0x59FFFFFF)   // Prominent white glass highlight (35%)
+    // Secondary Accent: Brushed Titanium Silver
+    val TitaniumSilver = Color(0xFFD1D5DB)      // Primary crisp metallic silver
+    val TitaniumMuted = Color(0xFF9CA3AF)       // Inactive icons, secondary labels, metadata
+    val SlateButton = Color(0xFF24262D)         // Secondary / Deny button surface
 
-    // Monochrome Highlights & Accents
-    val SilverAccent = Color(0xFFE2E4E9)    // Crisp silver accent
-    val FrostedWhite = Color(0xFFF5F5F5)    // Pure frosted white highlight
-    val WhiteTranslucent = Color(0x33FFFFFF)// 20% translucent white highlight
+    // Semantic Status Accents (restrained, zero neon)
+    val Amber = Color(0xFFE5B56E)               // Subtle amber warning/pending
+    val CoralRed = Color(0xFFE87A75)            // Restrained coral error/kill-switch
+    val SoftBlue = Color(0xFF93B7D8)            // Muted info tint
+    val EmeraldMuted = Color(0xFF7EC8A4)        // Restrained healthy/connected indicator
 
-    // Status Accents (Distinguishable using contrast, icons, and soft alerts)
-    val WhatsAppSilver = Color(0xFFE2E4E9)  // Clean monochrome WhatsApp indicator
-    val Amber = Color(0xFFE5B56E)           // Warm amber warning/working
-    val CoralRed = Color(0xFFE87A75)        // Soft coral error/killed state
-    val SoftBlue = Color(0xFF8EB5D6)        // Soft blue information/listening
-    val WarmCream = Color(0xFFF5F5F5)       // Frosted text light
+    // Typography Scale
+    val TextPrimary = Color(0xFFF3F4F6)         // Crisp readable off-white
+    val TextSecondary = Color(0xFF9CA3AF)       // Brushed titanium muted text
+    val TextMuted = Color(0xFF6B7280)           // Subtle hints, timestamps, inactive labels
 
-    // Typography & Content (Approved monochrome scale)
-    val TextPrimary = Color(0xFFF5F5F5)     // #F5F5F5 - Primary crisp white text
-    val TextSecondary = Color(0xFFB9BBC0)   // #B9BBC0 - Secondary silver-gray text
-    val TextMuted = Color(0xFF858990)       // #858990 - Muted smoky grey for timestamps/hints
+    // Backward-compatible token mappings (keeps all existing screens & ChronosEngine compiling seamlessly)
+    val DeepBlack = AmoledBlack
+    val SecondaryBackground = Color(0xFF060708)
+    val DeepBlackAlt = AmoledBlack
+    val SmokyDark = Color(0xFF0A0B0D)
+    val Charcoal = BentoSurface
+    val CharcoalLight = BentoSurfaceElevated
 
-    // Backward-compatible monochrome aliases (Erasing all green completely)
-    val Sage = SilverAccent                 // Mapped to crisp silver
-    val SageLight = Color(0xFFFFFFFF)       // Mapped to pure white
-    val SageGlow = Color(0x33FFFFFF)        // Mapped to frosted white glow
-    val SageDark = Color(0xFF3A3D44)        // Mapped to medium smoky charcoal
-    val SageContainer = MediumGlass         // Mapped to #292C31
-    val WhatsAppGreen = SilverAccent        // Replaced with monochrome silver
-    val DeepGreen = MediumGlass             // Replaced with medium glass charcoal
-    val DeepGreenDark = DarkGlass           // Replaced with dark glass charcoal
-    val DeepGreenLight = Color(0xFF383C44)  // Replaced with lighter charcoal
+    val DarkGlass = BentoSurface
+    val MediumGlass = BentoBorder
+
+    val GlassSurface = BentoSurface
+    val GlassSurfaceHover = BentoSurfaceElevated
+    val GlassSurfaceDark = Color(0xFF0E0F12)
+    val GlassCard = BentoSurface
+    val GlassCardActive = MutedLavenderTint
+    val GlassOverlay = Color(0xE0000000)
+    val GlassSpecular = BentoBorder
+    val GlassBorder = BentoBorder
+    val GlassBorderFaint = BentoBorderSubtle
+    val GlassBorderStrong = MutedLavenderBorder
+
+    val SilverAccent = TitaniumSilver
+    val FrostedWhite = TextPrimary
+    val WhiteTranslucent = Color(0x1FFFFFFF)
+
+    val WhatsAppSilver = TitaniumSilver
+    val WarmCream = TextPrimary
+
+    val Sage = MutedLavender
+    val SageLight = TextPrimary
+    val SageGlow = MutedLavenderTint
+    val SageDark = BentoBorder
+    val SageContainer = MutedLavenderTint
+    val WhatsAppGreen = MutedLavender
+    val DeepGreen = BentoBorder
+    val DeepGreenDark = BentoSurface
+    val DeepGreenLight = BentoSurfaceElevated
     val CreamSurface = Color(0xFFFAF9F3)
     val CreamCard = Color(0xFFEBEBDC)
-    val DarkBackground = DeepBlack
-    val DarkSurface = GlassSurface
-    val DarkCard = GlassCard
-    val DarkBorder = GlassBorder
+    val DarkBackground = AmoledBlack
+    val DarkSurface = BentoSurface
+    val DarkCard = BentoSurface
+    val DarkBorder = BentoBorder
     val TextPrimaryDark = TextPrimary
     val TextSecondaryDark = TextSecondary
 
-    // Standard specular border gradient for premium monochrome glass
+    // Clean matte hairline brush (replaces noisy specular glow gradients)
     val SpecularGlassBorderBrush: Brush
         get() = Brush.linearGradient(
             listOf(
-                Color(0x59FFFFFF),
-                Color(0x1AFFFFFF),
-                Color(0x0AFFFFFF),
-                Color(0x2EFFFFFF)
+                BentoBorder,
+                BentoBorder
             )
         )
 
-    // Diffused frosted ambient glow gradient
+    // Neutral transparent brush (zero ambient disco haze on AMOLED)
     val AmbientGlowBrush: Brush
         get() = Brush.radialGradient(
             colors = listOf(
-                Color(0x1FFFFFFF),
-                Color(0x0AFFFFFF),
+                Color.Transparent,
                 Color.Transparent
             )
         )

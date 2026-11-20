@@ -89,9 +89,9 @@ fun QuickSettingsDrawer(
                         }
                         Column {
                             Text(
-                                text = "Control Center",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                text = "CONTROL CENTER",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 16.sp,
                                     color = ThakkuColors.TextPrimary
                                 )
                             )

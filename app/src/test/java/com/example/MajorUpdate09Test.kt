@@ -65,7 +65,7 @@ class MajorUpdate09Test {
     }
 
     @Test
-    fun test01_BottomDockAndHubArchitecture() {
+    fun test01_BottomDockAndThreeHubBentoArchitecture() {
         val viewModel = ThakkuViewModel(app)
         composeRule.setContent {
             ThakkuTheme {
@@ -74,53 +74,70 @@ class MajorUpdate09Test {
         }
         composeRule.waitForIdle()
 
-        // 1. Verify 5 cohesive dock tabs
+        // 1. Verify clean 3-tab AMOLED dock (COMMAND / CHANNELS / VAULT)
         composeRule.onNodeWithTag("tab_command").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab_schedules").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab_tasks").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab_workspace").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab_system").assertIsDisplayed()
+        composeRule.onNodeWithTag("tab_channels").assertIsDisplayed()
+        composeRule.onNodeWithTag("tab_vault").assertIsDisplayed()
         composeRule.onNodeWithTag("tab_maps").assertDoesNotExist()
+        composeRule.onNodeWithTag("tab_workspace").assertDoesNotExist()
 
-        // 2. Verify Command tab renders approved ChronosEngine & command console
+        // 2. Verify Hub 1 (Command) preserves Mechanical Cosmic Hourglass + Dot-Matrix Clock + 2x2 Bento Grid
         composeRule.onNodeWithTag("temporal_command_centre").assertIsDisplayed()
         composeRule.onNodeWithTag("chronos_engine_stage").assertIsDisplayed()
+        composeRule.onNodeWithTag("dot_matrix_clock_readout").assertIsDisplayed()
+        composeRule.onNodeWithTag("schedule_pill_strip").assertIsDisplayed()
 
-        // 3. Verify Tasks tab uses clean 3-pill segmented control (Goals, Approvals, History)
-        composeRule.onNodeWithTag("tab_tasks").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Goals").assertIsDisplayed()
-        composeRule.onNodeWithText("Approvals").assertIsDisplayed()
-        composeRule.onNodeWithText("History").assertIsDisplayed()
-        composeRule.onNodeWithText("Memory").assertDoesNotExist()
+        scrollListToTag("temporal_command_centre", "bento_card_up_next")
+        composeRule.onNodeWithTag("bento_card_up_next").assertIsDisplayed()
+        composeRule.onNodeWithTag("bento_card_intelligence").assertIsDisplayed()
 
-        // 4. Verify Workspace Hub groups Communications, Contacts, Intelligence, Productivity
-        composeRule.onNodeWithTag("tab_workspace").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("workspace_hub_list").assertIsDisplayed()
-        scrollListToTag("workspace_hub_list", "ws_tile_whatsapp")
-        composeRule.onNodeWithTag("ws_tile_whatsapp").assertIsDisplayed()
-        scrollListToTag("workspace_hub_list", "ws_tile_memory")
-        composeRule.onNodeWithTag("ws_tile_memory").assertIsDisplayed()
-        scrollListToTag("workspace_hub_list", "ws_tile_maps")
-        composeRule.onNodeWithTag("ws_tile_maps").assertIsDisplayed()
-        scrollListToTag("workspace_hub_list", "ws_tile_telegram")
-        composeRule.onNodeWithTag("ws_tile_telegram").assertIsDisplayed()
+        scrollListToTag("temporal_command_centre", "bento_card_time_vault")
+        composeRule.onNodeWithTag("bento_card_time_vault").assertIsDisplayed()
+        composeRule.onNodeWithTag("bento_card_quick_controls").assertIsDisplayed()
 
-        // 5. Open Telegram from Workspace Hub -> verify unified TelegramConnectionCentreScreen -> Back returns
-        composeRule.onNodeWithTag("ws_tile_telegram").performClick()
+        // 3. Verify Hub 2 (Channels) displays all 4 Bento Channel Cards and drills down into all 4 control rooms
+        composeRule.onNodeWithTag("tab_channels").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tg_card_bot").assertIsDisplayed()
-        scrollListToTag("tg_landing_list", "tg_card_personal")
-        composeRule.onNodeWithTag("tg_card_personal").assertIsDisplayed()
+        composeRule.onNodeWithTag("channels_hub_list").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("tg_header_back").performClick()
+        scrollListToTag("channels_hub_list", "channel_card_whatsapp")
+        composeRule.onNodeWithTag("channel_card_whatsapp").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("workspace_hub_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("whatsapp_control_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("wa_owner_mode_selector").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+
+        scrollListToTag("channels_hub_list", "channel_card_telegram")
+        composeRule.onNodeWithTag("channel_card_telegram").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("telegram_control_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("tg_room_module_a").assertIsDisplayed()
+        scrollListToTag("telegram_control_room", "tg_room_module_b")
+        composeRule.onNodeWithTag("tg_room_module_b").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+
+        scrollListToTag("channels_hub_list", "channel_card_gmail")
+        composeRule.onNodeWithTag("channel_card_gmail").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gmail_intelligence_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("gmail_connect_sync_button").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+
+        scrollListToTag("channels_hub_list", "channel_card_sms")
+        composeRule.onNodeWithTag("channel_card_sms").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sms_radar_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("sms_read_only_shield_card").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("channels_hub_list").assertIsDisplayed()
     }
 
     @Test
-    fun test02_SystemHubSearchAndDirectRouting() {
+    fun test02_VaultHubAccordionsAndDiagnostics() {
         val viewModel = ThakkuViewModel(app)
         composeRule.setContent {
             ThakkuTheme {
@@ -129,35 +146,19 @@ class MajorUpdate09Test {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("tab_system").performClick()
+        composeRule.onNodeWithTag("tab_vault").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vault_hub_list").assertIsDisplayed()
 
-        // Search for TDLib -> jump directly to Personal Telegram (TDLib) config
-        glassInputNode("system_settings_search").performTextInput("TDLib")
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Personal Telegram Account (TDLib)").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
+        // Verify all 3 collapsible Bento Accordion cards exist
+        scrollListToTag("vault_hub_list", "vault_accordion_memory")
+        composeRule.onNodeWithTag("vault_accordion_memory").assertIsDisplayed()
 
-        scrollListToTag("tg_personal_detail_list", "tdlib_api_id_input")
-        composeRule.onNodeWithTag("tdlib_api_id_input").assertIsDisplayed()
-        scrollListToTag("tg_personal_detail_list", "tdlib_api_hash_input")
-        composeRule.onNodeWithTag("tdlib_api_hash_input").assertIsDisplayed()
+        scrollListToTag("vault_hub_list", "vault_accordion_history")
+        composeRule.onNodeWithTag("vault_accordion_history").assertIsDisplayed()
 
-        // Back once to Telegram Landing, back again to System Hub
-        composeRule.onNodeWithTag("tg_header_back").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tg_card_bot").assertIsDisplayed()
-        composeRule.onNodeWithTag("tg_header_back").performClick()
-        composeRule.waitForIdle()
-
-        // Clear search and test Voice & Diagnostics targets
-        glassInputNode("system_settings_search").performTextReplacement("Voice")
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Voice, Audio & Haptics").assertIsDisplayed()
-
-        glassInputNode("system_settings_search").performTextReplacement("Diagnostics")
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Background Diagnostics & Telemetry").assertIsDisplayed()
+        scrollListToTag("vault_hub_list", "vault_accordion_diagnostics")
+        composeRule.onNodeWithTag("vault_accordion_diagnostics").assertIsDisplayed()
     }
 
     @Test
@@ -240,14 +241,18 @@ class MajorUpdate09Test {
         composeRule.onNodeWithTag("tdlib_hash_visibility_toggle").performClick()
         scrollListToTag("tg_personal_detail_list", "tdlib_save_credentials_button")
         composeRule.onNodeWithTag("tdlib_save_credentials_button").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            personalManager.hasSavedTdLibCredentials()
+        }
 
         assertTrue("TDLib credentials must persist in Keystore", personalManager.hasSavedTdLibCredentials())
 
         // Clear credentials removes saved vault secrets cleanly
         scrollListToTag("tg_personal_detail_list", "tdlib_clear_credentials_button")
         composeRule.onNodeWithTag("tdlib_clear_credentials_button").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !personalManager.hasSavedTdLibCredentials()
+        }
         assertFalse("Clear Credentials must wipe Keystore vault", personalManager.hasSavedTdLibCredentials())
     }
 
@@ -261,11 +266,59 @@ class MajorUpdate09Test {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("tab_schedules").performClick()
+        composeRule.onNodeWithTag("schedule_pill_strip")
+            .performScrollToNode(hasTestTag("pill_open_schedules"))
+        composeRule.onNodeWithTag("pill_open_schedules").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("btn_open_clock_app").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_new_schedule").assertIsDisplayed()
         composeRule.onNodeWithText("New").assertIsDisplayed()
+    }
+
+    @Test
+    fun test05_DotMatrixTypographyThemeOverrideAndFontResource() {
+        // 1. Verify dot-matrix font resource XML and bundled TTF exist in R.font
+        assertNotEquals(0, R.font.dot_matrix)
+        assertNotEquals(0, R.font.dotgothic16)
+
+        var resolvedDisplayLarge: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedDisplayMedium: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedDisplaySmall: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedHeadlineLarge: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedHeadlineMedium: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedHeadlineSmall: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedTitleSmall: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedBodyMedium: androidx.compose.ui.text.font.FontFamily? = null
+        var resolvedClockHero: androidx.compose.ui.text.font.FontFamily? = null
+
+        composeRule.setContent {
+            ThakkuTheme {
+                val typo = androidx.compose.material3.MaterialTheme.typography
+                resolvedDisplayLarge = typo.displayLarge.fontFamily
+                resolvedDisplayMedium = typo.displayMedium.fontFamily
+                resolvedDisplaySmall = typo.displaySmall.fontFamily
+                resolvedHeadlineLarge = typo.headlineLarge.fontFamily
+                resolvedHeadlineMedium = typo.headlineMedium.fontFamily
+                resolvedHeadlineSmall = typo.headlineSmall.fontFamily
+                resolvedTitleSmall = typo.titleSmall.fontFamily
+                resolvedBodyMedium = typo.bodyMedium.fontFamily
+                resolvedClockHero = com.thakku.assistant.ui.theme.ChronosTheme.typography.clockHero.fontFamily
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dotMatrix = com.thakku.assistant.ui.theme.DotMatrixFontFamily
+        val sans = com.thakku.assistant.ui.theme.GeometricSansFontFamily
+
+        assertEquals(dotMatrix, resolvedDisplayLarge)
+        assertEquals(dotMatrix, resolvedDisplayMedium)
+        assertEquals(dotMatrix, resolvedDisplaySmall)
+        assertEquals(dotMatrix, resolvedHeadlineLarge)
+        assertEquals(dotMatrix, resolvedHeadlineMedium)
+        assertEquals(dotMatrix, resolvedHeadlineSmall)
+        assertEquals(dotMatrix, resolvedTitleSmall)
+        assertEquals(dotMatrix, resolvedClockHero)
+        assertEquals(sans, resolvedBodyMedium)
     }
 }

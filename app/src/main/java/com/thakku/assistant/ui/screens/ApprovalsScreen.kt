@@ -155,7 +155,7 @@ fun ApprovalsScreen(
                                 color = ThakkuColors.TextPrimary
                             )
                             Text(
-                                text = "Thakku will prompt you here whenever a high-consequence action is triggered.",
+                                text = "CHRONOS will prompt you here whenever a high-consequence action is triggered.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ThakkuColors.TextMuted
                             )

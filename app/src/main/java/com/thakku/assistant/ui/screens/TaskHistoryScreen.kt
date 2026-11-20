@@ -274,7 +274,7 @@ fun TaskHistoryScreen(
                     Text("Zero-Battery Background Verification", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ThakkuColors.FrostedWhite)
                 }
                 Text(
-                    "Schedule background tasks to verify they execute even when Thakku is closed and swiped away from recent apps.",
+                    "Schedule background tasks to verify they execute even when CHRONOS is closed and swiped away from recent apps.",
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     color = ThakkuColors.TextSecondary
@@ -289,7 +289,7 @@ fun TaskHistoryScreen(
                     GlassButton(
                         onClick = {
                             viewModel.scheduleExactBackgroundTask("Check Gmail & Process Replies", "CHECK_EMAIL", 10L)
-                            scheduleFeedbackBanner = "Scheduled Gmail verification for +10s. You can swipe Thakku away now!"
+                            scheduleFeedbackBanner = "Scheduled Gmail verification for +10s. You can swipe CHRONOS away now!"
                         },
                         isPrimary = true,
                         shape = RoundedCornerShape(10.dp)
@@ -469,7 +469,7 @@ fun TaskHistoryScreen(
                     )
                     Text("No task logs found", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ThakkuColors.TextPrimary)
                     Text(
-                        if (searchQuery.isNotBlank()) "No records match \"$searchQuery\"." else "Tasks performed by Thakku or background scheduler will appear here.",
+                        if (searchQuery.isNotBlank()) "No records match \"$searchQuery\"." else "Tasks performed by CHRONOS or background scheduler will appear here.",
                         fontSize = 11.sp,
                         color = ThakkuColors.TextMuted
                     )

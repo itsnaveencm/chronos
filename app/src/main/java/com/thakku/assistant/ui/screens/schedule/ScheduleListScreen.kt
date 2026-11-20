@@ -136,9 +136,8 @@ fun ScheduleListScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Smart Schedules",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                        text = "SMART SCHEDULES",
+                        style = MaterialTheme.typography.headlineMedium.copy(
                             color = ThakkuColors.TextPrimary
                         ),
                         maxLines = 1,
@@ -237,7 +236,12 @@ fun ScheduleListScreen(
                     ) {
                         Icon(Icons.Default.HourglassBottom, contentDescription = null, tint = ThakkuColors.FrostedWhite, modifier = Modifier.size(18.dp))
                         Column {
-                            Text("Quick Focus Timer", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThakkuColors.TextPrimary)
+                            Text(
+                                text = "QUICK FOCUS TIMER",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = ThakkuColors.TextPrimary
+                                )
+                            )
                             Text("Launches countdown timer in Clock", fontSize = 10.5.sp, color = ThakkuColors.TextMuted)
                         }
                     }
@@ -255,7 +259,13 @@ fun ScheduleListScreen(
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .testTag("timer_$label")
                             ) {
-                                Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = ThakkuColors.TextPrimary)
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 11.sp,
+                                        color = ThakkuColors.TextPrimary
+                                    )
+                                )
                             }
                         }
                     }
@@ -371,9 +381,9 @@ fun ScheduleCard(
                 ) {
                     Text(
                         text = ClockHandoffHelper.formatTime(schedule.hour, schedule.minute),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isCancelled) ThakkuColors.TextMuted else ThakkuColors.TextPrimary
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            color = if (isCancelled) ThakkuColors.TextMuted else ThakkuColors.TextPrimary
+                        )
                     )
 
                     // Destination Pill
