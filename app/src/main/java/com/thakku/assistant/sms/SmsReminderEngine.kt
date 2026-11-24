@@ -40,6 +40,8 @@ private const val KEY_AUTONOMY_LEVEL = "sms_autonomy_level"
 private const val KEY_DEDUP_HASHES = "sms_dedup_hashes_json"
 private const val KEY_PROCESSED_COUNT = "sms_processed_count"
 private const val KEY_REMINDERS_TRIGGERED = "sms_reminders_triggered"
+private const val MAX_DEDUP_HASHES = 300
+private const val DEDUP_BUCKET_MS = 15L * 60L * 1000L // 15-minute carrier retry window
 
 enum class SmsAutonomyLevel(val label: String) {
     APPROVAL_REQUIRED("Ask Approval First"),
@@ -56,6 +58,12 @@ data class ReadOnlySmsRecord(
     val reminderAction: String? = null
 )
 
+data class SmsStage1Precheck(
+    val shouldRunStage2: Boolean,
+    val dedupHash: String,
+    val reason: String
+)
+
 sealed class SmsProcessingOutcome {
     data class Ignored(val reason: String) : SmsProcessingOutcome()
     data class Deduplicated(val hash: String) : SmsProcessingOutcome()
@@ -66,10 +74,12 @@ sealed class SmsProcessingOutcome {
 /**
  * Strictly READ-ONLY SMS Intelligence & Reminder Trigger Engine (Module C).
  *
- * Security & Policy Guarantees:
+ * Security & Optimization Guarantees:
  * - NEVER requests or uses `SEND_SMS` and NEVER sends SMS replies.
- * - Filters OTPs, promotions, and routine bank alerts locally via [SmsSpamFilter].
- * - Deduplicates incoming SMS by SHA-256 hash so identical/retried broadcasts never create duplicate reminders.
+ * - Stage 1 (Zero-API): Drops OTPs, promos, routine bank debit/balance noise, and non-temporal SMS locally.
+ * - Stage 2 (Structured Gemini): Runs off-receiver via [SmsAnalysisWorker] with strict JSON schema.
+ * - SHA-256 Deduplication (`normalizedSender + normalizedBody + timestampBucket` with adjacent-bucket check)
+ *   ensures carrier re-deliveries or inbox re-scans never create duplicate reminders.
  * - Respects Selective Autonomy: queues [ApprovalEntity] by default, or auto-schedules directly via
  *   Major Update 05 [ScheduleManager] when configured by the user.
  * - Stores sanitized SMS notes strictly in [MemoryBoundary.LOCAL_ONLY].
@@ -122,7 +132,48 @@ class SmsReminderEngine(
     }
 
     /**
-     * Core pipeline invoked by [ChronosSmsReceiver] when a real SMS arrives (or via inbox scan).
+     * Fast Stage 1 pre-check called inside [ChronosSmsReceiver] (`goAsync()`):
+     * - Checks SHA-256 deduplication without marking Stage 2 complete yet.
+     * - Runs zero-API local regex filter; if blocked, marks hash & logs locally so WorkManager
+     *   is NEVER woken for OTPs, bank spam, promos, or casual messages.
+     */
+    fun prefilterIncomingSms(
+        sender: String,
+        body: String,
+        receivedEpochMs: Long = System.currentTimeMillis()
+    ): SmsStage1Precheck {
+        val cleanSender = sender.trim().ifBlank { "Unknown Sender" }
+        val cleanBody = body.trim()
+        val dedupHash = computeSmsDedupHash(cleanSender, cleanBody, receivedEpochMs, null)
+
+        if (isAlreadyProcessedInWindow(cleanSender, cleanBody, receivedEpochMs)) {
+            return SmsStage1Precheck(false, dedupHash, "Deduplicated at Stage 1 pre-check.")
+        }
+
+        val filterDecision = SmsSpamFilter.evaluate(cleanSender, cleanBody)
+        if (!filterDecision.shouldProcessWithAi) {
+            markProcessed(dedupHash)
+            incrementProcessedCount()
+            prependRecentRecord(
+                ReadOnlySmsRecord(
+                    id = dedupHash.take(12),
+                    sender = cleanSender,
+                    body = cleanBody,
+                    timestampMs = receivedEpochMs,
+                    formattedTime = formatSmsTime(receivedEpochMs),
+                    classification = "FILTERED",
+                    reminderAction = filterDecision.reason
+                )
+            )
+            publishDiagnostics(lastSender = cleanSender)
+            return SmsStage1Precheck(false, dedupHash, filterDecision.reason)
+        }
+
+        return SmsStage1Precheck(true, dedupHash, filterDecision.reason)
+    }
+
+    /**
+     * Core two-stage SMS pipeline invoked by [SmsAnalysisWorker] (or directly in tests / inbox scans).
      */
     suspend fun processIncomingSms(
         sender: String,
@@ -138,16 +189,14 @@ class SmsReminderEngine(
         val cleanBody = body.trim()
         val dedupHash = computeSmsDedupHash(cleanSender, cleanBody, receivedEpochMs, messageId)
 
-        if (isAlreadyProcessed(dedupHash)) {
+        if (isAlreadyProcessedInWindow(cleanSender, cleanBody, receivedEpochMs)) {
             Log.d(TAG, "Deduplicated SMS hash=$dedupHash from $cleanSender")
             return@withContext SmsProcessingOutcome.Deduplicated(dedupHash)
         }
         markProcessed(dedupHash)
+        incrementProcessedCount()
 
-        val totalProcessed = prefs.getInt(KEY_PROCESSED_COUNT, 0) + 1
-        prefs.edit().putInt(KEY_PROCESSED_COUNT, totalProcessed).apply()
-
-        // Step 1: Local spam/OTP pre-filter (zero Gemini cost for noise)
+        // Stage 1: Zero-API local pre-filter (blocks OTPs, promos, routine bank alerts, non-temporal noise)
         val filterDecision = SmsSpamFilter.evaluate(cleanSender, cleanBody)
         if (!filterDecision.shouldProcessWithAi) {
             prependRecentRecord(
@@ -165,7 +214,7 @@ class SmsReminderEngine(
             return@withContext SmsProcessingOutcome.Ignored(filterDecision.reason)
         }
 
-        // Step 2: Structured Gemini analysis (or offline deterministic fallback)
+        // Stage 2: Structured Gemini analysis (strict JSON schema: isActionable, title, triggerTimestamp, confidence)
         val analysis = analyzer(cleanSender, cleanBody, receivedEpochMs)
         if (!analysis.isActionable || analysis.confidence < 0.60f || analysis.eventTitle.isBlank()) {
             prependRecentRecord(
@@ -199,7 +248,7 @@ class SmsReminderEngine(
         val triggeredCount = prefs.getInt(KEY_REMINDERS_TRIGGERED, 0) + 1
         prefs.edit().putInt(KEY_REMINDERS_TRIGGERED, triggeredCount).apply()
 
-        // Step 4: Selective Autonomy Execution (Auto-Schedule vs Approval Card)
+        // Step 4: Selective Autonomy Execution (Major Update 05 Schedule Engine vs Pending Approvals Gate)
         val outcome = if (_autonomyLevel.value == SmsAutonomyLevel.AUTO_SCHEDULE) {
             executeAutoSchedule(cleanSender, analysis, dedupHash)
         } else {
@@ -403,25 +452,42 @@ class SmsReminderEngine(
         }
     }
 
+    /**
+     * Computes canonical SHA-256 deduplication hash from `normalizedSender + normalizedBody + timestampBucket`.
+     * Independent of volatile carrier/inbox message IDs so redeliveries and inbox re-scans produce
+     * identical hashes and never create duplicate reminders.
+     */
     internal fun computeSmsDedupHash(
         sender: String,
         body: String,
         receivedEpochMs: Long,
-        messageId: String?
+        @Suppress("UNUSED_PARAMETER") messageId: String? = null
     ): String {
-        val bucket10Min = receivedEpochMs / (10L * 60L * 1000L)
-        val normalized = if (!messageId.isNullOrBlank()) {
-            "id:${messageId.trim()}|${sender.lowercase(Locale.ROOT)}|${body.trim().lowercase(Locale.ROOT)}"
-        } else {
-            "msg:${sender.lowercase(Locale.ROOT)}|${body.trim().replace(Regex("""\s+"""), " ").lowercase(Locale.ROOT)}|$bucket10Min"
-        }
-        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
+        val bucket = receivedEpochMs / DEDUP_BUCKET_MS
+        return computeBucketHash(sender, body, bucket)
+    }
+
+    private fun computeBucketHash(sender: String, body: String, bucket: Long): String {
+        val normSender = sender.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), "")
+        val normBody = body.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+        val canonical = "sms:$normSender|$normBody|$bucket"
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    /**
+     * Checks both the current 15-minute bucket and the immediately preceding bucket
+     * so duplicate deliveries arriving across a bucket boundary are still deduplicated.
+     */
     @Synchronized
-    private fun isAlreadyProcessed(hash: String): Boolean {
-        return loadProcessedHashes().contains(hash)
+    private fun isAlreadyProcessedInWindow(sender: String, body: String, receivedEpochMs: Long): Boolean {
+        val stored = loadProcessedHashes().toSet()
+        if (stored.isEmpty()) return false
+        val bucket = receivedEpochMs / DEDUP_BUCKET_MS
+        val currentHash = computeBucketHash(sender, body, bucket)
+        if (stored.contains(currentHash)) return true
+        val previousHash = computeBucketHash(sender, body, bucket - 1L)
+        return stored.contains(previousHash)
     }
 
     @Synchronized
@@ -430,10 +496,15 @@ class SmsReminderEngine(
         if (!list.contains(hash)) {
             list.add(0, hash)
         }
-        val trimmed = if (list.size > 150) list.take(150) else list
+        val trimmed = if (list.size > MAX_DEDUP_HASHES) list.take(MAX_DEDUP_HASHES) else list
         val arr = JSONArray()
         trimmed.forEach { arr.put(it) }
         prefs.edit().putString(KEY_DEDUP_HASHES, arr.toString()).apply()
+    }
+
+    private fun incrementProcessedCount() {
+        val totalProcessed = prefs.getInt(KEY_PROCESSED_COUNT, 0) + 1
+        prefs.edit().putInt(KEY_PROCESSED_COUNT, totalProcessed).apply()
     }
 
     private fun loadProcessedHashes(): List<String> {

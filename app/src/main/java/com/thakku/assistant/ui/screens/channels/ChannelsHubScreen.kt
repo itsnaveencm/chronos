@@ -149,9 +149,10 @@ fun ChannelsHubScreen(
 
             val unreadEmails = gmailEmails.count { it.isUnread }
             val gmailBadge = when (gmailStatus) {
-                GmailAuthStatus.TOKEN_VALID -> "READONLY LIVE"
+                GmailAuthStatus.TOKEN_VALID -> "TOKEN VALID"
                 GmailAuthStatus.NEEDS_CONSENT -> "CONSENT"
-                GmailAuthStatus.TOKEN_EXPIRED -> "EXPIRED"
+                GmailAuthStatus.TOKEN_EXPIRED -> "REFRESH REQ"
+                GmailAuthStatus.OFFLINE -> "OFFLINE"
                 GmailAuthStatus.CONNECTING -> "SYNCING"
                 GmailAuthStatus.ERROR -> "ERROR"
                 GmailAuthStatus.DISCONNECTED -> "NOT LINKED"

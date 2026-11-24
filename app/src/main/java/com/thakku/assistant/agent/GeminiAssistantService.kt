@@ -188,14 +188,15 @@ Keep responses concise, natural, and friendly."""
                     responseMimeType = "application/json"
                     responseSchema = Schema.obj(
                         mapOf(
-                            "isActionable" to Schema.boolean("True if the SMS contains a real deadline, exam, appointment, travel booking, bill due date, or urgent time-bound reminder."),
-                            "eventTitle" to Schema.string("Short clear reminder title (max 60 chars). Empty if not actionable."),
+                            "isActionable" to Schema.boolean("True ONLY if the SMS contains a real exam schedule, admit card release, appointment, travel ticket/departure, payment due date, or urgent time-bound reminder."),
+                            "title" to Schema.string("Short clear reminder title (max 60 chars). Empty if not actionable."),
+                            "triggerTimestamp" to Schema.long("Target reminder timestamp in Unix epoch milliseconds (0 if not actionable or unspecified)."),
+                            "confidence" to Schema.float("Confidence score between 0.0 and 1.0."),
                             "eventDescription" to Schema.string("Concise summary of the actionable event including key time/location details."),
                             "category" to Schema.enumeration(listOf("DEADLINE", "EXAM", "APPOINTMENT", "TRAVEL", "URGENT_ALERT", "NONE"), "Classification of the event."),
                             "hour" to Schema.integer("Reminder hour in 24-hour format (0-23). Default 9 if unspecified."),
                             "minute" to Schema.integer("Reminder minute (0-59). Default 0 if unspecified."),
                             "daysFromNow" to Schema.integer("Number of days from today (0 for today, 1 for tomorrow, etc., max 365)."),
-                            "confidence" to Schema.float("Confidence score between 0.0 and 1.0."),
                             "reason" to Schema.string("Brief rationale for classification.")
                         )
                     )
@@ -210,9 +211,9 @@ Keep responses concise, natural, and friendly."""
             try {
                 return withTimeout(45_000L) {
                     val prompt = """
-                        Analyze this incoming SMS message for CHRONOS personal reminder automation.
-                        Ignore OTPs, promotional marketing, cashback offers, bank balance alerts without due dates, and casual greetings.
-                        Extract ONLY genuine actionable events: exams, assignment/bill deadlines, medical/official appointments, flight/train/bus travel departures, or urgent time-sensitive alerts.
+                        Stage 2 structured SMS extraction for CHRONOS personal reminder automation.
+                        Extract ONLY genuine actionable events: exam schedules, admit card releases, medical/official appointments, travel tickets/departures, payment/bill due dates, or urgent time-bound alerts.
+                        Return strict JSON with isActionable, title, triggerTimestamp (epoch ms), confidence (0.0-1.0), category, hour, minute, daysFromNow, eventDescription, reason.
                         Current timestamp (epoch ms): $receivedEpochMs
                         Sender: $sender
                         SMS Body: $body
@@ -240,17 +241,25 @@ Keep responses concise, natural, and friendly."""
     internal fun parseSmsAnalysisJson(jsonText: String, baseEpochMs: Long): SmsActionableAnalysis {
         val obj = JSONObject(jsonText)
         val isActionable = obj.optBoolean("isActionable", false)
-        val title = obj.optString("eventTitle", "").trim().take(80)
+        val title = obj.optString("title", "").ifBlank { obj.optString("eventTitle", "") }.trim().take(80)
         val desc = obj.optString("eventDescription", "").trim().take(240)
         val category = obj.optString("category", "NONE").uppercase()
-        val hour = obj.optInt("hour", 9).coerceIn(0, 23)
-        val minute = obj.optInt("minute", 0).coerceIn(0, 59)
+        var hour = obj.optInt("hour", 9).coerceIn(0, 23)
+        var minute = obj.optInt("minute", 0).coerceIn(0, 59)
         val daysFromNow = obj.optInt("daysFromNow", 0).coerceIn(0, 365)
         val confidence = obj.optDouble("confidence", if (isActionable) 0.85 else 0.1).toFloat().coerceIn(0f, 1f)
         val reason = obj.optString("reason", "")
+        val rawTriggerTs = obj.optLong("triggerTimestamp", 0L)
 
         val targetEpoch = if (isActionable) {
-            computeTargetEpoch(baseEpochMs, daysFromNow, hour, minute)
+            if (rawTriggerTs > baseEpochMs) {
+                val cal = Calendar.getInstance().apply { timeInMillis = rawTriggerTs }
+                if (!obj.has("hour")) hour = cal.get(Calendar.HOUR_OF_DAY)
+                if (!obj.has("minute")) minute = cal.get(Calendar.MINUTE)
+                rawTriggerTs
+            } else {
+                computeTargetEpoch(baseEpochMs, daysFromNow, hour, minute)
+            }
         } else null
 
         return SmsActionableAnalysis(
@@ -273,10 +282,10 @@ Keep responses concise, natural, and friendly."""
     ): SmsActionableAnalysis {
         val lower = body.lowercase()
         val category = when {
-            Regex("""\b(exam|examination|viva|hall ticket|semester test|quiz)\b""").containsMatchIn(lower) -> "EXAM"
+            Regex("""\b(exam|examination|viva|hall ticket|admit card|semester test|quiz)\b""").containsMatchIn(lower) -> "EXAM"
             Regex("""\b(flight|train|pnr|boarding|departure|bus ticket|check-?in)\b""").containsMatchIn(lower) -> "TRAVEL"
             Regex("""\b(appointment|doctor|clinic|dentist|interview|meeting|consultation)\b""").containsMatchIn(lower) -> "APPOINTMENT"
-            Regex("""\b(deadline|due date|due on|due by|submit by|last date|bill due|payment due|fee due|renew by)\b""").containsMatchIn(lower) -> "DEADLINE"
+            Regex("""\b(deadline|due date|due on|due by|submit by|last date|bill due|payment due|emi due|fee due|pay before|renew by)\b""").containsMatchIn(lower) -> "DEADLINE"
             Regex("""\b(urgent|important notice|mandatory|rescheduled|cancelled|court|passport|visa)\b""").containsMatchIn(lower) -> "URGENT_ALERT"
             else -> "NONE"
         }

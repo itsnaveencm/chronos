@@ -21,17 +21,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.coroutines.resume
 
 private const val TAG = "GmailIntegrationMgr"
+private const val SYNC_PREFS_NAME = "chronos_gmail_sync_state_v1"
+private const val KEY_LAST_HISTORY_ID = "gmail_last_history_id"
+private const val KEY_LAST_SYNCED_EPOCH_MS = "gmail_last_synced_epoch_ms"
+private const val KEY_CACHED_EMAILS_JSON = "gmail_cached_emails_json"
+private const val MAX_CACHED_EMAILS = 30
+private const val TOKEN_REFRESH_LEAD_MS = 60_000L
 
 enum class GmailAuthStatus(val label: String) {
     DISCONNECTED("Not Connected"),
     CONNECTING("Authorizing..."),
     NEEDS_CONSENT("Consent Required"),
-    TOKEN_VALID("OAuth Token Valid"),
-    TOKEN_EXPIRED("Token Expired"),
+    TOKEN_VALID("Token Valid"),
+    TOKEN_EXPIRED("Refresh Required"),
+    OFFLINE("Offline"),
     ERROR("Authorization Error")
 }
 
@@ -114,14 +125,17 @@ class PlayServicesGmailTokenProvider(private val context: Context) : GmailTokenP
 }
 
 /**
- * Real Gmail Read Pipeline Manager (Module B).
+ * Hardened Gmail Read Pipeline Manager (Module B).
  *
- * Security & Privacy Guarantees:
- * - Strictly read-only OAuth scope (`gmail.readonly`).
- * - Access tokens encrypted at rest via Android Keystore (`SecureCredentialStore`).
- * - Silent refresh on expiry or HTTP 401 before failing.
- * - Parsed Gmail summaries stored ONLY in `MemoryBoundary.LOCAL_ONLY` — NEVER exposed
- *   to WhatsApp or Telegram external contacts.
+ * Optimizations & Guarantees:
+ * - Strictly read-only OAuth scope (`gmail.readonly`), tokens encrypted in Android Keystore.
+ * - Single-flight silent OAuth refresh on expiry or HTTP 401 with strict max-1-retry guard
+ *   so sessions never drop unexpectedly or enter infinite retry loops.
+ * - Clear UI health states: `Token Valid`, `Refresh Required`, `Offline`, `Consent Required`.
+ * - Incremental sync via cached `historyId` (`users/me/history`) and timestamp fallback watermark
+ *   so CHRONOS only fetches newly arrived threads rather than re-downloading the full inbox.
+ * - Bounded concurrent batch fetching and strict `MemoryBoundary.LOCAL_ONLY` owner isolation
+ *   (Gmail data is NEVER exposed to WhatsApp or Telegram contacts).
  */
 class GmailIntegrationManager(
     private val context: Context,
@@ -131,6 +145,9 @@ class GmailIntegrationManager(
     private val credentialStore = SecureCredentialStore.getInstance(context)
     private val diagnostics = BackgroundDiagnosticTracker.getInstance(context)
     private val eventEngine = BackgroundEventEngine.getInstance(context)
+    private val syncPrefs = context.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+    private val refreshMutex = Mutex()
+    private val syncMutex = Mutex()
 
     private val _authStatus = MutableStateFlow(loadInitialStatus())
     val authStatus: StateFlow<GmailAuthStatus> = _authStatus.asStateFlow()
@@ -140,7 +157,7 @@ class GmailIntegrationManager(
     )
     val accountEmail: StateFlow<String?> = _accountEmail.asStateFlow()
 
-    private val _emails = MutableStateFlow<List<GmailItem>>(emptyList())
+    private val _emails = MutableStateFlow<List<GmailItem>>(loadCachedEmails())
     val emails: StateFlow<List<GmailItem>> = _emails.asStateFlow()
 
     private val _isSyncing = MutableStateFlow(false)
@@ -149,8 +166,11 @@ class GmailIntegrationManager(
     private val _lastSyncError = MutableStateFlow<String?>(null)
     val lastSyncError: StateFlow<String?> = _lastSyncError.asStateFlow()
 
-    private val _lastSyncedAt = MutableStateFlow(0L)
+    private val _lastSyncedAt = MutableStateFlow(syncPrefs.getLong(KEY_LAST_SYNCED_EPOCH_MS, 0L))
     val lastSyncedAt: StateFlow<Long> = _lastSyncedAt.asStateFlow()
+
+    private val _lastHistoryId = MutableStateFlow(syncPrefs.getString(KEY_LAST_HISTORY_ID, null))
+    val lastHistoryId: StateFlow<String?> = _lastHistoryId.asStateFlow()
 
     private val _pendingConsentIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingConsentIntent: StateFlow<PendingIntent?> = _pendingConsentIntent.asStateFlow()
@@ -162,12 +182,15 @@ class GmailIntegrationManager(
     private fun loadInitialStatus(): GmailAuthStatus {
         val token = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN)
         if (token.isNullOrBlank()) return GmailAuthStatus.DISCONNECTED
+        if (!eventEngine.isNetworkAvailable()) return GmailAuthStatus.OFFLINE
         val expiry = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_TOKEN_EXPIRY)?.toLongOrNull() ?: 0L
         return if (expiry > System.currentTimeMillis()) GmailAuthStatus.TOKEN_VALID else GmailAuthStatus.TOKEN_EXPIRED
     }
 
     fun isConnected(): Boolean =
-        _authStatus.value == GmailAuthStatus.TOKEN_VALID || !credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN).isNullOrBlank()
+        _authStatus.value == GmailAuthStatus.TOKEN_VALID ||
+            _authStatus.value == GmailAuthStatus.OFFLINE ||
+            !credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN).isNullOrBlank()
 
     /**
      * Initiates real Google OAuth 2.0 (`gmail.readonly`) authorization.
@@ -175,6 +198,14 @@ class GmailIntegrationManager(
      * If silently authorized, immediately stores token encrypted and syncs inbox.
      */
     suspend fun connectAndSync(): Result<List<GmailItem>> = withContext(Dispatchers.IO) {
+        if (!eventEngine.isNetworkAvailable()) {
+            _authStatus.value = GmailAuthStatus.OFFLINE
+            val err = "Device offline. Reconnect to authorize or sync Gmail."
+            _lastSyncError.value = err
+            publishDiagnostics()
+            return@withContext Result.failure(IllegalStateException(err))
+        }
+
         _authStatus.value = GmailAuthStatus.CONNECTING
         _lastSyncError.value = null
         publishDiagnostics()
@@ -230,131 +261,284 @@ class GmailIntegrationManager(
     }
 
     /**
-     * Fetches real Gmail messages via `users/me/messages` -> `users/me/messages/{id}?format=full`.
-     * Automatically performs silent OAuth token refresh on local expiry or HTTP 401!
+     * Incremental Gmail inbox sync:
+     * 1. Checks connectivity first -> sets [GmailAuthStatus.OFFLINE] without dropping session/cache.
+     * 2. Uses single-flight silent refresh with strict max-1-retry per sync cycle on HTTP 401.
+     * 3. Uses cached `historyId` (`users/me/history`) whenever available so unchanged inboxes perform
+     *    zero message downloads, and active inboxes fetch only newly arrived unread messages.
+     * 4. Batches message downloads cleanly and persists sanitized summaries strictly in LOCAL_ONLY memory.
      */
     suspend fun fetchInboxMessages(
         maxResults: Int = 15,
         query: String? = null,
-        allowSilentRefresh: Boolean = true
+        allowSilentRefresh: Boolean = true,
+        forceFullSync: Boolean = false
     ): Result<List<GmailItem>> = withContext(Dispatchers.IO) {
         if (!eventEngine.isNetworkAvailable()) {
-            val err = "Device offline. Cannot refresh Gmail inbox."
+            if (!credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN).isNullOrBlank()) {
+                _authStatus.value = GmailAuthStatus.OFFLINE
+            }
+            val err = "Device offline. Showing ${_emails.value.size} cached emails."
             _lastSyncError.value = err
             publishDiagnostics()
             return@withContext Result.failure(IllegalStateException(err))
         }
 
-        _isSyncing.value = true
-        try {
-            var token = getValidOrRefreshedToken(allowSilentRefresh)
-                ?: return@withContext Result.failure(
+        syncMutex.withLock {
+            _isSyncing.value = true
+            try {
+                // Track whether we have already silently refreshed inside this sync pass (prevents infinite loops)
+                var refreshUsedThisSync = false
+
+                var token = getValidOrRefreshedToken(
+                    allowSilentRefresh = allowSilentRefresh,
+                    onRefreshConsumed = { refreshUsedThisSync = true }
+                ) ?: return@withLock Result.failure(
                     IllegalStateException(_lastSyncError.value ?: "Gmail not authorized. Connect Gmail to read your inbox.")
                 )
 
-            // 1. Fetch profile email address (and verify token validity)
-            var profileRes = apiClient.fetchProfile(token)
-            if (profileRes.isFailure && profileRes.exceptionOrNull() is GmailAuthExpiredException && allowSilentRefresh) {
-                Log.i(TAG, "Gmail token returned HTTP 401; attempting silent OAuth refresh.")
-                val refreshed = attemptSilentTokenRefresh()
-                if (refreshed != null) {
-                    token = refreshed
-                    profileRes = apiClient.fetchProfile(token)
-                } else {
-                    _authStatus.value = GmailAuthStatus.TOKEN_EXPIRED
-                    val err = "Gmail session expired. Tap Connect Gmail to re-authorize."
-                    _lastSyncError.value = err
-                    publishDiagnostics()
-                    return@withContext Result.failure(GmailAuthExpiredException(err))
+                suspend fun <T> withSingle401Retry(call: suspend (String) -> Result<T>): Result<T> {
+                    val first = call(token)
+                    if (first.isFailure &&
+                        first.exceptionOrNull() is GmailAuthExpiredException &&
+                        allowSilentRefresh &&
+                        !refreshUsedThisSync
+                    ) {
+                        refreshUsedThisSync = true
+                        Log.i(TAG, "Gmail API returned HTTP 401; executing bounded single silent OAuth refresh.")
+                        val refreshed = attemptSilentTokenRefresh(rejectedToken = token)
+                        if (refreshed != null) {
+                            token = refreshed
+                            return call(token)
+                        }
+                    }
+                    return first
                 }
-            }
 
-            profileRes.getOrNull()?.let { profile ->
+                // 1. Fetch profile email address & current mailbox historyId
+                val profileRes = withSingle401Retry { t -> apiClient.fetchProfile(t) }
+                if (profileRes.isFailure) {
+                    return@withLock handleSyncFailure(profileRes.exceptionOrNull(), "Failed to verify Gmail profile.")
+                }
+
+                val profile = profileRes.getOrThrow()
                 if (profile.emailAddress.isNotBlank()) {
                     _accountEmail.value = profile.emailAddress
                     credentialStore.putSecret(SecureCredentialStore.SECRET_GMAIL_ACCOUNT_EMAIL, profile.emailAddress)
                 }
-            }
 
-            // 2. Fetch message IDs via messages.list
-            var listRes = apiClient.listMessageIds(token, maxResults = maxResults, query = query)
-            if (listRes.isFailure && listRes.exceptionOrNull() is GmailAuthExpiredException && allowSilentRefresh) {
-                val refreshed = attemptSilentTokenRefresh()
-                if (refreshed != null) {
-                    token = refreshed
-                    listRes = apiClient.listMessageIds(token, maxResults = maxResults, query = query)
+                val cachedHistoryId = syncPrefs.getString(KEY_LAST_HISTORY_ID, null)?.takeIf { it.isNotBlank() }
+                val existingEmails = _emails.value
+                val existingById = existingEmails.associateBy { it.id }
+
+                // 2. Fast-path no-op when historyId is unchanged and we already have cached emails
+                if (!forceFullSync &&
+                    query.isNullOrBlank() &&
+                    cachedHistoryId != null &&
+                    profile.historyId.isNotBlank() &&
+                    profile.historyId == cachedHistoryId &&
+                    existingEmails.isNotEmpty()
+                ) {
+                    Log.d(TAG, "Gmail historyId ($cachedHistoryId) unchanged; skipping redundant inbox fetch.")
+                    markSyncSucceeded(existingEmails, profile.historyId)
+                    return@withLock Result.success(existingEmails)
                 }
-            }
 
-            if (listRes.isFailure) {
-                val ex = listRes.exceptionOrNull()
-                if (ex is GmailAuthExpiredException) {
-                    _authStatus.value = GmailAuthStatus.TOKEN_EXPIRED
+                // 3. Determine newly arrived message IDs (incremental historyId first -> timestamp/list fallback)
+                var newIdsToFetch: List<String>? = null
+                var updatedHistoryId = profile.historyId.ifBlank { cachedHistoryId }
+                var incrementalMerge = false
+
+                if (!forceFullSync && query.isNullOrBlank() && cachedHistoryId != null && existingEmails.isNotEmpty()) {
+                    val historyRes = withSingle401Retry { t ->
+                        apiClient.fetchHistoryAddedMessageIds(t, startHistoryId = cachedHistoryId, maxResults = maxResults)
+                    }
+                    if (historyRes.isSuccess) {
+                        val delta = historyRes.getOrThrow()
+                        updatedHistoryId = delta.latestHistoryId ?: updatedHistoryId
+                        newIdsToFetch = delta.addedMessageIds.filterNot { existingById.containsKey(it) }
+                        incrementalMerge = true
+                    } else {
+                        val ex = historyRes.exceptionOrNull()
+                        if (ex is GmailAuthExpiredException) {
+                            return@withLock handleSyncFailure(ex, "Gmail session expired.")
+                        }
+                        if (ex is GmailHistoryExpiredException) {
+                            Log.i(TAG, "Cached Gmail historyId expired (404); falling back to incremental list sync.")
+                        } else {
+                            Log.w(TAG, "History delta unavailable (${ex?.message}); falling back to listMessageIds.")
+                        }
+                    }
+                }
+
+                if (newIdsToFetch == null) {
+                    val effectiveQuery = if (!forceFullSync && query.isNullOrBlank() && existingEmails.isNotEmpty()) {
+                        val lastSyncEpochSec = (syncPrefs.getLong(KEY_LAST_SYNCED_EPOCH_MS, 0L) / 1000L) - 60L
+                        if (lastSyncEpochSec > 0L) "is:unread after:$lastSyncEpochSec" else null
+                    } else {
+                        query
+                    }
+
+                    val listRes = withSingle401Retry { t ->
+                        apiClient.listMessageIds(t, maxResults = maxResults, query = effectiveQuery)
+                    }
+                    if (listRes.isFailure) {
+                        return@withLock handleSyncFailure(listRes.exceptionOrNull(), "Failed to list Gmail messages.")
+                    }
+
+                    val listedIds = listRes.getOrThrow()
+                    if (!effectiveQuery.isNullOrBlank() && query.isNullOrBlank() && existingEmails.isNotEmpty()) {
+                        incrementalMerge = true
+                        newIdsToFetch = listedIds.filterNot { existingById.containsKey(it) }
+                    } else {
+                        newIdsToFetch = listedIds
+                    }
+                }
+
+                // 4. Batch-fetch only uncached/new messages with bounded concurrency
+                val idsRequiringNetwork = newIdsToFetch.filterNot { existingById.containsKey(it) }.take(maxResults)
+                val fetchedById = LinkedHashMap<String, GmailItem>()
+
+                if (idsRequiringNetwork.isNotEmpty()) {
+                    var batchResults = apiClient.fetchMessagesBatch(token, idsRequiringNetwork)
+                    val hit401InBatch = batchResults.any { it.exceptionOrNull() is GmailAuthExpiredException }
+                    if (hit401InBatch && allowSilentRefresh && !refreshUsedThisSync) {
+                        refreshUsedThisSync = true
+                        val refreshed = attemptSilentTokenRefresh(rejectedToken = token)
+                        if (refreshed != null) {
+                            token = refreshed
+                            batchResults = apiClient.fetchMessagesBatch(token, idsRequiringNetwork)
+                        } else {
+                            return@withLock handleSyncFailure(
+                                GmailAuthExpiredException("Gmail session expired during batch fetch."),
+                                "Gmail session expired. Tap Connect Gmail to refresh."
+                            )
+                        }
+                    } else if (hit401InBatch) {
+                        return@withLock handleSyncFailure(
+                            GmailAuthExpiredException("Gmail OAuth token rejected (HTTP 401)."),
+                            "Refresh required for Gmail read-only access."
+                        )
+                    }
+
+                    batchResults.forEach { res ->
+                        res.getOrNull()?.let { item ->
+                            fetchedById[item.id] = item
+                        }
+                    }
+                }
+
+                // 5. Merge newly fetched items cleanly with cached list without duplicates
+                val finalMessages = if (incrementalMerge) {
+                    val newlyParsed = newIdsToFetch.mapNotNull { id -> fetchedById[id] }
+                    val merged = LinkedHashMap<String, GmailItem>()
+                    newlyParsed.forEach { merged[it.id] = it }
+                    existingEmails.forEach { if (!merged.containsKey(it.id)) merged[it.id] = it }
+                    merged.values.take(MAX_CACHED_EMAILS)
                 } else {
-                    _authStatus.value = GmailAuthStatus.ERROR
+                    val ordered = newIdsToFetch.mapNotNull { id -> fetchedById[id] ?: existingById[id] }
+                    ordered.take(MAX_CACHED_EMAILS)
                 }
-                val err = ex?.message ?: "Failed to list Gmail messages."
-                _lastSyncError.value = err
-                publishDiagnostics()
-                return@withContext Result.failure(ex ?: IllegalStateException(err))
+
+                markSyncSucceeded(finalMessages, updatedHistoryId)
+
+                // Store sanitized high-level inbox metadata strictly in LOCAL_ONLY owner boundary
+                recordInboxSummaryLocally(finalMessages)
+
+                CentralPermissionEngine.getInstance(context).recordAudit(
+                    actionType = if (incrementalMerge) "GMAIL_INCREMENTAL_SYNC" else "GMAIL_READ_SYNC",
+                    integration = "GMAIL_READONLY",
+                    target = _accountEmail.value ?: "owner",
+                    details = "Synced ${fetchedById.size} new Gmail messages (${finalMessages.size} cached, historyId=${updatedHistoryId ?: "none"}) into LOCAL_ONLY context.",
+                    riskCategory = "CATEGORY_A",
+                    outcome = "SUCCESS"
+                )
+                Result.success(finalMessages)
+            } finally {
+                _isSyncing.value = false
             }
-
-            // 3. Fetch full MIME payloads via messages.get?format=full and decode via GmailMimeParser
-            val ids = listRes.getOrThrow()
-            val parsedMessages = mutableListOf<GmailItem>()
-            for (msgId in ids) {
-                val fullRes = apiClient.fetchMessageFull(token, msgId)
-                fullRes.getOrNull()?.let { parsedMessages.add(it) }
-            }
-
-            _emails.value = parsedMessages
-            _authStatus.value = GmailAuthStatus.TOKEN_VALID
-            _lastSyncError.value = null
-            _lastSyncedAt.value = System.currentTimeMillis()
-            publishDiagnostics()
-
-            // Store sanitized high-level inbox metadata strictly in LOCAL_ONLY owner boundary
-            recordInboxSummaryLocally(parsedMessages)
-
-            CentralPermissionEngine.getInstance(context).recordAudit(
-                actionType = "GMAIL_READ_SYNC",
-                integration = "GMAIL_READONLY",
-                target = _accountEmail.value ?: "owner",
-                details = "Synced ${parsedMessages.size} Gmail messages into owner LOCAL_ONLY context.",
-                riskCategory = "CATEGORY_A",
-                outcome = "SUCCESS"
-            )
-            Result.success(parsedMessages)
-        } finally {
-            _isSyncing.value = false
         }
     }
 
-    private suspend fun getValidOrRefreshedToken(allowSilentRefresh: Boolean): String? {
+    private fun markSyncSucceeded(messages: List<GmailItem>, historyId: String?) {
+        val nowMs = System.currentTimeMillis()
+        _emails.value = messages
+        _authStatus.value = GmailAuthStatus.TOKEN_VALID
+        _lastSyncError.value = null
+        _lastSyncedAt.value = nowMs
+        if (!historyId.isNullOrBlank()) {
+            _lastHistoryId.value = historyId
+        }
+        persistSyncState(messages, historyId, nowMs)
+        publishDiagnostics()
+    }
+
+    private fun handleSyncFailure(ex: Throwable?, fallbackMsg: String): Result<List<GmailItem>> {
+        val isOfflineError = !eventEngine.isNetworkAvailable() ||
+            ex is java.net.UnknownHostException ||
+            ex is java.net.ConnectException ||
+            ex is java.net.SocketTimeoutException
+        _authStatus.value = when {
+            ex is GmailAuthExpiredException -> GmailAuthStatus.TOKEN_EXPIRED
+            isOfflineError -> GmailAuthStatus.OFFLINE
+            else -> GmailAuthStatus.ERROR
+        }
+        val err = when {
+            ex is GmailAuthExpiredException -> "Refresh required: Gmail OAuth session expired. Tap Connect Gmail to re-authorize."
+            isOfflineError -> "Offline: unable to reach Gmail servers."
+            else -> ex?.message ?: fallbackMsg
+        }
+        _lastSyncError.value = err
+        publishDiagnostics()
+        return Result.failure(ex ?: IllegalStateException(err))
+    }
+
+    private suspend fun getValidOrRefreshedToken(
+        allowSilentRefresh: Boolean,
+        onRefreshConsumed: () -> Unit
+    ): String? {
         val cached = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN)
         val expiry = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_TOKEN_EXPIRY)?.toLongOrNull() ?: 0L
-        if (!cached.isNullOrBlank() && expiry > System.currentTimeMillis() + 30_000L) {
+        if (!cached.isNullOrBlank() && expiry > System.currentTimeMillis() + TOKEN_REFRESH_LEAD_MS) {
             return cached
         }
-        return if (allowSilentRefresh) attemptSilentTokenRefresh() else cached
+        if (!allowSilentRefresh) return cached
+        onRefreshConsumed()
+        return attemptSilentTokenRefresh()
     }
 
-    private suspend fun attemptSilentTokenRefresh(): String? {
-        return when (val res = tokenProvider.requestAccessToken()) {
+    /**
+     * Single-flight silent OAuth refresh guarded by [refreshMutex] so concurrent callers
+     * share one refresh instead of triggering parallel auth storms.
+     */
+    private suspend fun attemptSilentTokenRefresh(rejectedToken: String? = null): String? = refreshMutex.withLock {
+        val freshCached = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN)
+        val freshExpiry = credentialStore.getSecret(SecureCredentialStore.SECRET_GMAIL_TOKEN_EXPIRY)?.toLongOrNull() ?: 0L
+        if (!freshCached.isNullOrBlank() &&
+            freshCached != rejectedToken &&
+            freshExpiry > System.currentTimeMillis() + TOKEN_REFRESH_LEAD_MS
+        ) {
+            return@withLock freshCached
+        }
+        when (val res = tokenProvider.requestAccessToken()) {
             is GmailTokenFetchResult.AccessToken -> {
                 saveTokenEncrypted(res.token, res.expiresAtMs)
                 _authStatus.value = GmailAuthStatus.TOKEN_VALID
+                _lastSyncError.value = null
+                publishDiagnostics()
                 res.token
             }
             is GmailTokenFetchResult.ConsentRequired -> {
                 _pendingConsentIntent.value = res.pendingIntent
                 _authStatus.value = GmailAuthStatus.NEEDS_CONSENT
                 _lastSyncError.value = "Gmail access needs user consent."
+                publishDiagnostics()
                 null
             }
             is GmailTokenFetchResult.Failure -> {
                 _authStatus.value = GmailAuthStatus.TOKEN_EXPIRED
                 _lastSyncError.value = res.reason
+                publishDiagnostics()
                 null
             }
         }
@@ -363,6 +547,58 @@ class GmailIntegrationManager(
     private fun saveTokenEncrypted(token: String, expiresAtMs: Long) {
         credentialStore.putSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN, token)
         credentialStore.putSecret(SecureCredentialStore.SECRET_GMAIL_TOKEN_EXPIRY, expiresAtMs.toString())
+    }
+
+    private fun persistSyncState(messages: List<GmailItem>, historyId: String?, syncedAtMs: Long) {
+        val arr = JSONArray()
+        messages.take(MAX_CACHED_EMAILS).forEach { m ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("threadId", m.threadId)
+                    put("sender", m.sender)
+                    put("senderEmail", m.senderEmail)
+                    put("subject", m.subject)
+                    put("snippet", m.snippet)
+                    put("body", m.body.take(1_500))
+                    put("timestamp", m.timestamp)
+                    put("isUnread", m.isUnread)
+                }
+            )
+        }
+        syncPrefs.edit().apply {
+            if (!historyId.isNullOrBlank()) putString(KEY_LAST_HISTORY_ID, historyId)
+            putLong(KEY_LAST_SYNCED_EPOCH_MS, syncedAtMs)
+            putString(KEY_CACHED_EMAILS_JSON, arr.toString())
+            apply()
+        }
+    }
+
+    private fun loadCachedEmails(): List<GmailItem> {
+        val raw = syncPrefs.getString(KEY_CACHED_EMAILS_JSON, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = ArrayList<GmailItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "")
+                if (id.isBlank()) continue
+                list.add(
+                    GmailItem(
+                        id = id,
+                        threadId = o.optString("threadId", ""),
+                        sender = o.optString("sender", "Unknown Sender"),
+                        senderEmail = o.optString("senderEmail", ""),
+                        subject = o.optString("subject", "(No Subject)"),
+                        snippet = o.optString("snippet", ""),
+                        body = o.optString("body", ""),
+                        timestamp = o.optString("timestamp", "Recent"),
+                        isUnread = o.optBoolean("isUnread", false)
+                    )
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
     }
 
     /**
@@ -404,18 +640,22 @@ class GmailIntegrationManager(
     }
 
     fun markEmailReadLocally(emailId: String) {
-        _emails.value = _emails.value.map { if (it.id == emailId) it.copy(isUnread = false) else it }
+        val updated = _emails.value.map { if (it.id == emailId) it.copy(isUnread = false) else it }
+        _emails.value = updated
+        persistSyncState(updated, _lastHistoryId.value, _lastSyncedAt.value)
     }
 
     fun disconnect() {
         credentialStore.removeSecret(SecureCredentialStore.SECRET_GMAIL_ACCESS_TOKEN)
         credentialStore.removeSecret(SecureCredentialStore.SECRET_GMAIL_ACCOUNT_EMAIL)
         credentialStore.removeSecret(SecureCredentialStore.SECRET_GMAIL_TOKEN_EXPIRY)
+        syncPrefs.edit().clear().apply()
         _accountEmail.value = null
         _emails.value = emptyList()
         _pendingConsentIntent.value = null
         _lastSyncError.value = null
         _lastSyncedAt.value = 0L
+        _lastHistoryId.value = null
         _authStatus.value = GmailAuthStatus.DISCONNECTED
         publishDiagnostics()
     }
