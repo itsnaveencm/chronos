@@ -18,3 +18,7 @@ Event sources such as alarms and notifications wake the app's background compone
 The Android app lives in `app/` and uses Kotlin, Jetpack Compose, and Gradle. Open the project in Android Studio and sync Gradle. The app requires Android 8.0 (API 26) or newer. Use the build configuration and example environment file as references for local setup. Keep credentials and signing keys outside version control.
 
 Build and install instructions depend on your local signing setup. See [CHANGELOG.md](CHANGELOG.md) for changes and known platform constraints.
+
+## Copyright
+
+Copyright © 2026 Naveen C M for original CHRONOS contributions. Third-party components retain their respective copyright and license terms.
